@@ -1,0 +1,357 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, rm, readFile, access } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { rootDirectory, runtimeConfig } from '../../src/core/config.mjs';
+import { createDefaultPolicy, normalizePolicy, isInfoNode, nodeKeyOf } from '../../src/routing/policy.mjs';
+import { composePolicyConfig, testRouteMatch, groupOutboundTag, SPEEDTEST_GROUP_TAG } from '../../src/routing/composer.mjs';
+import { GroupScheduler } from '../../src/routing/scheduler.mjs';
+import { executeFile } from '../../src/core/processes.mjs';
+import { makeServer } from '../../src/server.mjs';
+import { subscriptionHarness } from '../fixtures/subscription-harness.mjs';
+
+function sampleBase() {
+  return {
+    dns: {
+      servers: [
+        { type: 'https', tag: 'remote', server: '8.8.8.8', detour: 'select' },
+        { type: 'https', tag: 'local', server: '223.5.5.5' },
+      ],
+      rules: [{ rule_set: 'geosite-cn', server: 'local' }],
+      final: 'remote',
+      strategy: 'prefer_ipv4',
+    },
+    experimental: {
+      cache_file: { enabled: false },
+      clash_api: { external_controller: '127.0.0.1:19090', secret: '' },
+    },
+    inbounds: [
+      { type: 'socks', tag: 'socks-in', listen: '127.0.0.1', listen_port: 12333, users: [] },
+      { type: 'mixed', tag: 'mixed-in', listen: '127.0.0.1', listen_port: 12334, set_system_proxy: false, users: [] },
+    ],
+    outbounds: [
+      { type: 'direct', tag: 'direct' },
+      { type: 'selector', tag: 'select', outbounds: ['base-node'], default: 'base-node' },
+      { type: 'trojan', tag: 'base-node', server: '192.0.2.1', server_port: 443, password: 'pw' },
+    ],
+    route: {
+      auto_detect_interface: true,
+      default_domain_resolver: { server: 'local', strategy: 'prefer_ipv4' },
+      final: 'select',
+      rule_set: [
+        { type: 'remote', tag: 'geosite-cn', format: 'binary', url: 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs', download_detour: 'select' },
+        { type: 'remote', tag: 'geoip-cn', format: 'binary', url: 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs', download_detour: 'select' },
+      ],
+      rules: [],
+    },
+  };
+}
+
+function makeSubConfig(nodes) {
+  return {
+    source: {
+      outbounds: [
+        { type: 'direct', tag: 'direct' },
+        ...nodes.map((tag, idx) => ({
+          type: 'trojan',
+          tag,
+          server: `192.0.2.${idx + 10}`,
+          server_port: 443,
+          password: `pass-${idx}`,
+          tls: { enabled: true, server_name: 'example.com', insecure: true },
+        })),
+      ],
+    },
+  };
+}
+
+test('policy validation normalizes rules, detects nested cycles and identifies info pseudo-nodes', () => {
+  assert.equal(isInfoNode('剩余流量：149.09 GB'), true);
+  assert.equal(isInfoNode('示例机场官网:portal.example.com'), true);
+  assert.equal(isInfoNode('中转-新加坡1|BGP'), false);
+
+  const policy = createDefaultPolicy(['sub-a', 'sub-b']);
+  policy.rules = [
+    { id: 'r1', type: 'domain_suffix', value: '*.Example.COM', target: 'ai-group', note: 'test' },
+    { id: 'r2', type: 'ip_cidr', value: '1.1.1.1', target: 'default-proxy' },
+  ];
+  const normalized = normalizePolicy(policy, ['sub-a', 'sub-b']);
+  assert.equal(normalized.rules[0].value, 'example.com');
+  assert.equal(normalized.rules[1].value, '1.1.1.1/32');
+  assert.equal(normalized.groups[0].intervalMinutes, 30);
+
+  // Cycle detection between groups
+  const cyclic = structuredClone(policy);
+  cyclic.groups[0].manualInclude = ['group:ai-group'];
+  cyclic.groups[1].manualInclude = ['group:default-proxy'];
+  assert.throws(() => normalizePolicy(cyclic, ['sub-a', 'sub-b']), /循环嵌套/);
+});
+
+test('cross-subscription composer builds whitelist & blacklist configs that pass real sing-box 1.14 check', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sb-policy-check-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const subs = [
+    { id: 'sub-a', name: '主力订阅', usage: { status: 'known', exhausted: false } },
+    { id: 'sub-b', name: '备用订阅', usage: { status: 'known', exhausted: false } },
+  ];
+  const configs = new Map([
+    ['sub-a', makeSubConfig(['剩余流量：10 GB', '香港-01', '新加坡-01'])],
+    ['sub-b', makeSubConfig(['官网:test.com', '日本-01', '香港-01'])],
+  ]);
+
+  const policy = createDefaultPolicy(['sub-a', 'sub-b']);
+  policy.rules = [
+    { id: 'r-direct', enabled: true, type: 'domain_suffix', value: 'zread.ai', target: 'direct', note: '直连' },
+    { id: 'r-proxy', enabled: true, type: 'domain_suffix', value: 'special.dev', target: 'ai-group', note: 'AI' },
+    { id: 'r-block', enabled: true, type: 'domain', value: 'ads.example.com', target: 'reject' },
+  ];
+
+  // Whitelist mode (default direct, zero remote rule_sets, local final DNS)
+  const whitelist = composePolicyConfig(sampleBase(), policy, subs, configs);
+  assert.equal(whitelist.source.route.final, 'direct');
+  assert.equal(whitelist.source.route.rule_set, undefined);
+  assert.equal(whitelist.source.dns.final, 'local');
+  // Info nodes excluded from custom groups
+  const defaultMembers = whitelist.resolvedGroups.get('default-proxy');
+  assert.equal(defaultMembers.some(m => m.label.includes('剩余流量') || m.label.includes('官网')), false);
+  // AI group excludes 香港 and includes 新加坡 + 日本 across BOTH subscriptions!
+  const aiMembers = whitelist.resolvedGroups.get('ai-group');
+  assert.equal(aiMembers.length, 2);
+  assert.ok(aiMembers.some(m => m.subscriptionId === 'sub-a' && m.label === '新加坡-01'));
+  assert.ok(aiMembers.some(m => m.subscriptionId === 'sub-b' && m.label === '日本-01'));
+  // Speedtest selector present but hidden from metadata.groups
+  assert.ok(whitelist.source.outbounds.some(o => o.tag === SPEEDTEST_GROUP_TAG));
+  assert.equal(whitelist.metadata.groups.some(g => g.name === SPEEDTEST_GROUP_TAG), false);
+
+  const wlRuntime = runtimeConfig(whitelist.source, rootDirectory, 'test-secret', { subscriptionPort: 12335, speedtestPort: 12336 });
+  const wlFile = path.join(dir, 'whitelist.json');
+  await writeFile(wlFile, JSON.stringify(wlRuntime, null, 2));
+  await executeFile(path.join(rootDirectory, 'sing-box.exe'), ['check', '-c', wlFile], { cwd: rootDirectory, timeout: 20000 });
+
+  // Blacklist mode (proxy fallback with geosite-cn / geoip-cn)
+  const blPolicy = { ...structuredClone(policy), defaultPolicy: 'proxy' };
+  const blacklist = composePolicyConfig(sampleBase(), blPolicy, subs, configs);
+  assert.equal(blacklist.source.route.final, 'select');
+  assert.equal(blacklist.source.dns.final, 'remote');
+  assert.equal(blacklist.source.route.rule_set.length, 2);
+  const blFile = path.join(dir, 'blacklist.json');
+  await writeFile(blFile, JSON.stringify(runtimeConfig(blacklist.source, rootDirectory, 'test-secret', { subscriptionPort: 12335, speedtestPort: 12336 }), null, 2));
+  await executeFile(path.join(rootDirectory, 'sing-box.exe'), ['check', '-c', blFile], { cwd: rootDirectory, timeout: 20000 });
+});
+
+test('route match tester evaluates private IP, bypass, custom rules, presets and fallback in exact priority order', () => {
+  const policy = createDefaultPolicy(['sub-a']);
+  policy.presets.find(p => p.id === 'telegram').enabled = true;
+  policy.rules = [
+    { id: 'r1', enabled: true, type: 'domain', value: 'api.openai.com', target: 'direct', note: '特例直连' },
+    { id: 'r2', enabled: true, type: 'domain_keyword', value: 'mycorp-vpn', target: 'default-proxy' },
+  ];
+  const bypass = ['*.corp.example.com', '10.10.0.1'];
+
+  assert.equal(testRouteMatch('127.0.0.1', policy, bypass).action, 'direct');
+  assert.equal(testRouteMatch('portal.corp.example.com', policy, bypass).action, 'bypass');
+  // Custom rule overrides AI preset
+  const customHit = testRouteMatch('https://api.openai.com/v1/chat', policy, bypass);
+  assert.equal(customHit.action, 'direct');
+  assert.equal(customHit.source, 'custom');
+  // Preset hits AI group
+  const aiHit = testRouteMatch('claude.ai', policy, bypass);
+  assert.equal(aiHit.action, 'proxy');
+  assert.equal(aiHit.target, 'ai-group');
+  assert.equal(aiHit.presetId, 'ai');
+  // Telegram IP CIDR preset
+  const tgIp = testRouteMatch('149.154.167.50', policy, bypass);
+  assert.equal(tgIp.action, 'proxy');
+  assert.equal(tgIp.presetId, 'telegram');
+  // Unmatched domestic site defaults to direct in whitelist mode
+  const cnHit = testRouteMatch('zread.ai', policy, bypass);
+  assert.equal(cnHit.action, 'direct');
+  assert.equal(cnHit.source, 'fallback');
+});
+
+test('GroupScheduler handles urltest tolerance, fallback failover, exhausted subscription avoidance, bandwidth test and notifications', async () => {
+  const policy = createDefaultPolicy(['sub-a', 'sub-b']);
+  policy.groups.push({
+    id: 'fb-group',
+    name: '故障转移组',
+    strategy: 'fallback',
+    subscriptionIds: [],
+    include: '',
+    exclude: '',
+    manualInclude: [],
+    manualExclude: [],
+    order: [nodeKeyOf('sub-a', 'A1'), nodeKeyOf('sub-b', 'B1')],
+    intervalMinutes: 30,
+    toleranceMs: 50,
+    timeoutMs: 5000,
+    testUrl: 'https://www.gstatic.com/generate_204',
+    bandwidthTest: { enabled: false, intervalMinutes: 120, bytes: 1572864 },
+    selected: null,
+  });
+
+  const subs = [
+    { id: 'sub-a', name: '主力订阅', usage: { status: 'known', exhausted: false } },
+    { id: 'sub-b', name: '备用订阅', usage: { status: 'known', exhausted: false } },
+  ];
+  const configs = new Map([
+    ['sub-a', makeSubConfig(['A1'])],
+    ['sub-b', makeSubConfig(['B1'])],
+  ]);
+  const composed = composePolicyConfig(sampleBase(), policy, subs, configs);
+  const tagA = composed.pool.byKey.get(nodeKeyOf('sub-a', 'A1')).outboundTag;
+  const tagB = composed.pool.byKey.get(nodeKeyOf('sub-b', 'B1')).outboundTag;
+
+  const groupNow = {
+    select: tagA,
+    [groupOutboundTag('fb-group', 'default-proxy')]: tagA,
+    [SPEEDTEST_GROUP_TAG]: tagA,
+  };
+  let delays = { [tagA]: 100, [tagB]: 70 }; // diff 30ms < 50ms tolerance
+  const notifications = [];
+
+  const scheduler = new GroupScheduler({
+    getPolicy: () => policy,
+    getResolvedGroups: () => composed.resolvedGroups,
+    getPool: () => composed.pool,
+    getMeasurements: () => new Map(),
+    getSpeedtestPort: () => 12336,
+    clash: async (route, method = 'GET', body) => {
+      if (route.includes('/delay?')) {
+        const tag = decodeURIComponent(route.split('/')[2]);
+        const value = delays[tag];
+        if (!value) throw new Error('timeout');
+        return { delay: value };
+      }
+      const tag = decodeURIComponent(route.split('/')[2]);
+      if (method === 'PUT') { groupNow[tag] = body.name; return {}; }
+      return { now: groupNow[tag] };
+    },
+    measureDownload: async () => ({ mbps: groupNow[SPEEDTEST_GROUP_TAG] === tagB ? 18.5 : 0.05, bytes: 1572864, elapsedMs: 300 }),
+    onNotify: (title, body) => notifications.push({ title, body }),
+    onLog: () => {},
+    onGroupSelected: async () => {},
+  });
+  scheduler.running = true;
+
+  // 1. Within tolerance (30ms < 50ms): should NOT switch
+  const r1 = await scheduler.checkGroup('default-proxy');
+  assert.equal(r1.switched, false);
+  assert.equal(groupNow.select, tagA);
+  assert.equal(notifications.length, 0);
+
+  // 2. Beyond tolerance (100ms vs 40ms -> 60ms >= 50ms): SHOULD switch + notify
+  delays = { [tagA]: 100, [tagB]: 40 };
+  const r2 = await scheduler.checkGroup('default-proxy');
+  assert.equal(r2.switched, true);
+  assert.equal(groupNow.select, tagB);
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0].title, /默认代理/);
+
+  // 3. Fallback stays on primary A1 while reachable, fails over to B1 when A1 times out
+  delays = { [tagA]: 120, [tagB]: 40 };
+  const fb1 = await scheduler.checkGroup('fb-group');
+  assert.equal(fb1.switched, false);
+  assert.equal(groupNow['group:fb-group'], tagA);
+
+  delays = { [tagA]: 0, [tagB]: 80 };
+  const fb2 = await scheduler.checkGroup('fb-group');
+  assert.equal(fb2.switched, true);
+  assert.equal(groupNow['group:fb-group'], tagB);
+  assert.equal(notifications.length, 2);
+
+  // 4. Exhausted subscription avoidance: mark sub-b exhausted while A1 is alive -> switches default-proxy from B1 to A1
+  for (const m of composed.resolvedGroups.get('default-proxy')) {
+    if (m.subscriptionId === 'sub-b') m.exhausted = true;
+  }
+  delays = { [tagA]: 90, [tagB]: 30 };
+  const r3 = await scheduler.checkGroup('default-proxy');
+  assert.equal(r3.switched, true);
+  assert.equal(groupNow.select, tagA);
+  assert.match(r3.reason, /耗尽/);
+
+  // 5. Real download bandwidth test via isolated speedtest-probe switches off dead/throttled A1 (0.05 MB/s) to fast B1 (18.5 MB/s)
+  for (const m of composed.resolvedGroups.get('default-proxy')) m.exhausted = false;
+  const bwResults = await scheduler.runBandwidthTest({ groupId: 'default-proxy', trigger: 'manual' });
+  assert.equal(bwResults.length, 2);
+  assert.equal(groupNow.select, tagB);
+  scheduler.stop();
+});
+
+test('HTTP policy APIs, multi-subscription toggle and static JS routes work end-to-end', async t => {
+  const { controller, importSecond } = await subscriptionHarness(t);
+  const secondId = await importSecond();
+  const { server, token } = makeServer(controller);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const req = async (route, body) => {
+    const res = await fetch(`${base}${route}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'X-Manager-Token': token, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json().catch(() => ({})) };
+  };
+
+  // Static routing.js and groups.js served under whitelist
+  const routingJs = await fetch(`${base}/routing.js`);
+  const groupsJs = await fetch(`${base}/groups.js`);
+  assert.equal(routingJs.status, 200);
+  assert.equal(groupsJs.status, 200);
+
+  // Enable policy with both subscriptions
+  const nextPolicy = createDefaultPolicy(['local-original', secondId]);
+  nextPolicy.rules.push({ id: 'r-test', enabled: true, type: 'domain_suffix', value: 'example.org', target: 'default-proxy' });
+  const saved = await req('/api/policy', { policy: nextPolicy });
+  assert.equal(saved.status, 200);
+
+  const tested = await req('/api/policy/test', { input: 'sub.example.org' });
+  assert.equal(tested.status, 200);
+  assert.equal(tested.data.action, 'proxy');
+  assert.equal(tested.data.source, 'custom');
+
+  // Cannot delete an enabled subscription while in node pool
+  const delBlocked = await req('/api/subscriptions/remove', { id: secondId });
+  assert.equal(delBlocked.status, 409);
+
+  // Toggle second subscription off -> now only 1 enabled
+  const toggled = await req('/api/subscriptions/toggle', { id: secondId, enabled: false });
+  assert.equal(toggled.status, 200);
+  const state = await req('/api/state');
+  assert.deepEqual(state.data.enabledSubscriptionIds, ['local-original']);
+});
+
+test('workspace real subscriptions + routing-policy.json compile cleanly and pass sing-box 1.14 check', async t => {
+  const statePath = path.join(rootDirectory, 'manager', 'subscriptions', 'state.json');
+  const policyPath = path.join(rootDirectory, 'manager', 'routing-policy.json');
+  const basePath = path.join(rootDirectory, 'config.json');
+  try {
+    await Promise.all([access(statePath), access(policyPath), access(basePath)]);
+  } catch {
+    t.skip('Local workspace state files are gitignored and absent in a clean clone');
+    return;
+  }
+  const rawState = JSON.parse(await readFile(statePath, 'utf8'));
+  const rawPolicy = JSON.parse(await readFile(policyPath, 'utf8'));
+  const base = JSON.parse((await readFile(basePath, 'utf8')).replace(/^\uFEFF/, ''));
+
+  const enabledSubs = rawState.items.filter(item => rawPolicy.enabledSubscriptionIds.includes(item.id));
+  assert.ok(enabledSubs.length >= 2, 'Expected both workspace subscriptions enabled');
+  const configById = new Map();
+  for (const item of enabledSubs) {
+    const file = path.join(rootDirectory, 'manager', 'subscriptions', 'configs', item.id, `${item.configRevision}.json`);
+    configById.set(item.id, { source: JSON.parse(await readFile(file, 'utf8')) });
+  }
+  const composed = composePolicyConfig(base, normalizePolicy(rawPolicy, rawState.items.map(i => i.id)), enabledSubs, configById);
+  assert.equal(composed.source.route.final, 'direct');
+  assert.ok(composed.resolvedGroups.get('default-proxy').length > 20);
+  assert.ok(composed.resolvedGroups.get('ai-group').length > 10);
+
+  const dir = await mkdtemp(path.join(tmpdir(), 'sb-real-policy-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'runtime.json');
+  await writeFile(file, JSON.stringify(runtimeConfig(composed.source, rootDirectory, 'secret', { subscriptionPort: 2335, speedtestPort: 2336 }), null, 2));
+  await executeFile(path.join(rootDirectory, 'sing-box.exe'), ['check', '-c', file], { cwd: rootDirectory, timeout: 20000 });
+});

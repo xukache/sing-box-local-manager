@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="manager-token" content="__MANAGER_TOKEN__">
+  <meta name="color-scheme" content="light dark">
+  <title>sing-box 管理器</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/icons.js" defer></script>
+  <script src="/subscriptions.js" defer></script>
+  <script src="/routing.js" defer></script>
+  <script src="/groups.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon"><i data-icon="globe"></i></span><span>sing-box</span></div>
+    <nav aria-label="主导航">
+      <button class="nav-item active" data-view="overview" title="总览"><i data-icon="grid"></i><span>总览</span></button>
+      <button class="nav-item" data-view="routing" title="路由"><i data-icon="route"></i><span>路由</span></button>
+      <button class="nav-item" data-view="nodes" title="节点"><i data-icon="globe"></i><span>节点</span></button>
+      <button class="nav-item" data-view="subscriptions" title="订阅"><i data-icon="layers"></i><span>订阅</span></button>
+      <button class="nav-item" data-view="logs" title="日志"><i data-icon="list"></i><span>日志</span></button>
+      <button class="nav-item" data-view="settings" title="设置"><i data-icon="sliders"></i><span>设置</span></button>
+    </nav>
+    <div class="sidebar-footer"><span>本地代理管理</span><span id="sidebar-version">sing-box</span><span>127.0.0.1</span></div>
+    <div class="sidebar-tools"><button class="icon-button theme-quick" id="theme-quick" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="theme-quick-path"></path></svg></button><button class="icon-button" id="appearance-quick" type="button" title="主题与字体" aria-label="主题与字体"><i data-icon="palette"></i></button></div>
+  </aside>
+  <main>
+    <header class="page-heading"><h1 id="page-title">总览</h1><span class="connection-hint" id="connection-hint"><span class="dot"></span><span>正在连接管理器</span></span></header>
+    <div id="error" class="error-banner" role="alert" hidden><span id="error-text"></span><button class="icon-button" id="dismiss-error" title="收起错误" aria-label="收起错误">×</button></div>
+    <section id="overview-view" class="view active" aria-label="总览">
+      <div class="service-band">
+        <div class="power-mark" id="power-mark"><i data-icon="power"></i></div>
+        <div class="service-copy"><h2 id="service-title">正在连接</h2><p id="service-detail">—</p></div>
+        <div class="service-actions"><button class="primary-button" id="power-button" disabled><i data-icon="power"></i><span>启动代理</span></button><button class="icon-button" id="restart-button" title="重启代理" aria-label="重启代理" disabled><i data-icon="refresh"></i></button></div>
+      </div>
+      <div class="setup-band">
+        <section><h3 class="field-label">当前节点</h3><button class="current-node" id="open-nodes"><span class="region-badge" id="current-region">—</span><span class="current-node-copy"><strong id="current-node">未启动</strong><small id="current-node-detail">—</small></span><i data-icon="chevron"></i></button></section>
+        <section><h3 class="field-label">代理模式</h3><div class="segments" role="group" aria-label="代理模式"><span class="segment-indicator"></span><button data-mode="rule" aria-pressed="true">规则</button><button data-mode="global" aria-pressed="false">全局</button><button data-mode="direct" aria-pressed="false">直连</button></div></section>
+      </div>
+      <div class="proxy-band"><div class="proxy-control"><i data-icon="shield"></i><label for="proxy-toggle">系统代理</label><label class="switch"><input id="proxy-toggle" type="checkbox" role="switch" aria-label="系统代理"><span></span></label><span class="muted" id="proxy-status">—</span></div><div class="proxy-addresses"><span>HTTP <code id="http-address">—</code></span><span>SOCKS <code id="socks-address">—</code></span><button class="icon-button small" id="copy-address" title="复制 HTTP 代理地址" aria-label="复制 HTTP 代理地址"><i data-icon="copy"></i></button></div></div>
+      <button id="overview-subscription" class="overview-subscription" type="button"><span><strong id="overview-subscription-name">—</strong><small id="overview-subscription-node">—</small></span><span id="overview-subscription-usage">用量未提供</span><i data-icon="chevron"></i></button>
+      <section class="overview-nodes"><div class="section-heading"><h2>节点</h2><div class="inline-actions"><button class="quiet-button test-all" disabled><i data-icon="activity"></i><span>检测延迟</span></button><button class="quiet-button" id="view-all">全部节点<i data-icon="chevron"></i></button></div></div><div id="overview-node-list" class="node-list"></div><footer class="overview-footer"><span id="overview-summary">—</span><button class="quiet-button" id="open-logs">查看运行日志<i data-icon="chevron"></i></button></footer></section>
+    </section>
+    <section id="routing-view" class="view" aria-label="路由" hidden>
+      <div class="routing-band">
+        <div class="routing-policy-pick">
+          <h2 class="field-label">默认兜底策略</h2>
+          <div class="segments segments-two" id="routing-default-mode" data-policy="direct" role="group" aria-label="默认兜底策略">
+            <span class="segment-indicator"></span>
+            <button type="button" data-default-policy="direct" aria-pressed="true">仅规则走代理</button>
+            <button type="button" data-default-policy="proxy" aria-pressed="false">国内直连其余代理</button>
+          </div>
+          <p class="muted routing-policy-hint" id="routing-policy-hint">未命中下方规则的流量全部直连国内网络，仅特殊站点走 VPN。</p>
+        </div>
+        <div class="routing-actions">
+          <span class="muted" id="routing-dirty-status" role="status">已应用</span>
+          <button type="button" class="icon-button" id="discard-routing" title="撤销未保存修改" aria-label="撤销未保存修改" disabled><i data-icon="refresh"></i></button>
+          <button type="button" class="primary-button" id="save-routing" disabled><i data-icon="check"></i><span>保存并应用</span></button>
+        </div>
+      </div>
+      <form id="route-test-form" class="routing-tester">
+        <label class="search-field">
+          <i data-icon="search"></i>
+          <input id="route-test-input" type="text" placeholder="输入域名、网址或 IP 测试分流去向，如 claude.ai、corp.example.com" autocomplete="off" spellcheck="false" aria-label="测试分流域名">
+        </label>
+        <button type="submit" class="secondary-button" id="route-test-submit"><i data-icon="route"></i><span>测试去向</span></button>
+      </form>
+      <div id="route-test-result" class="route-test-result" role="status" hidden></div>
+      <section class="routing-section">
+        <div class="section-heading">
+          <div><h2>常用服务预设包</h2><p class="muted">本地内置核心域名，离线秒启；可为每个服务单独绑定出口节点组</p></div>
+          <span class="muted" id="presets-count">—</span>
+        </div>
+        <div id="preset-grid" class="preset-grid"></div>
+      </section>
+      <section class="routing-section">
+        <div class="section-heading">
+          <div><h2>自定义规则</h2><p class="muted">按从上到下顺序优先匹配，优先级高于预设服务包</p></div>
+          <div class="inline-actions">
+            <span class="muted" id="rules-count">0 条</span>
+            <button type="button" class="secondary-button" id="add-rule"><i data-icon="plus"></i><span>添加规则</span></button>
+          </div>
+        </div>
+        <div id="custom-rule-list" class="rule-list"></div>
+        <p id="no-custom-rules" class="empty-state" hidden>尚未添加自定义规则。开启上方常用服务预设包，或点击“添加规则”指定需要走 VPN 或直连的站点。</p>
+      </section>
+    </section>
+    <section id="nodes-view" class="view" aria-label="节点" hidden>
+      <div class="nodes-subscription"><strong id="nodes-subscription-name">—</strong><span class="muted" id="nodes-subscription-state"></span><div class="inline-actions"><button class="icon-button" id="activate-inspected" title="切换使用" aria-label="切换使用" hidden><i data-icon="arrow"></i></button><button class="quiet-button" id="back-subscriptions">返回订阅<i data-icon="chevron"></i></button></div></div>
+      <section id="custom-groups-section" class="custom-groups-section" hidden>
+        <div class="section-heading">
+          <div><h2>节点组</h2><p class="muted" id="custom-groups-summary">定时巡检可用性与延迟并自动切换</p></div>
+          <div class="inline-actions">
+            <button type="button" class="quiet-button" id="check-all-groups"><i data-icon="refresh"></i><span>立即巡检</span></button>
+            <button type="button" class="secondary-button" id="create-group"><i data-icon="plus"></i><span>新建节点组</span></button>
+          </div>
+        </div>
+        <div id="bandwidth-banner" class="subscription-operation" role="status" hidden></div>
+        <div id="custom-group-grid" class="group-card-grid"></div>
+        <details id="switch-history-box" class="switch-history" hidden>
+          <summary><i data-icon="clock"></i><span>最近自动切换记录</span><span class="muted" id="switch-history-count">0 条</span></summary>
+          <div id="switch-history-list" class="switch-history-list"></div>
+        </details>
+      </section>
+      <div class="node-toolbar"><label class="search-field"><i data-icon="search"></i><input id="node-search" type="search" placeholder="搜索节点名称、订阅或协议" aria-label="搜索节点"></label><label class="sort-field"><span class="sr-only">节点排序</span><select id="node-sort"><option value="default">默认排序</option><option value="delay">延迟排序</option><option value="bandwidth">速度排序</option><option value="name">名称排序</option></select></label><button class="quiet-button test-all" disabled><i data-icon="activity"></i><span>检测延迟</span></button></div>
+      <div class="automatic-row"><span class="automatic-icon"><i data-icon="bolt"></i></span><div><strong>自动选择</strong><p id="automatic-detail">—</p></div><button class="secondary-button" id="select-auto">选择</button></div>
+      <div id="node-groups" class="node-groups" aria-label="代理组" hidden></div>
+      <div class="list-heading"><span id="nodes-count">节点</span><span>延迟 / 速度</span></div><div id="full-node-list" class="node-list" tabindex="0" aria-label="节点列表"></div><div id="no-nodes" class="empty-state" hidden>没有匹配的节点</div>
+    </section>
+    <section id="subscriptions-view" class="view" aria-label="订阅" hidden>
+      <div class="subscription-toolbar"><label class="search-field"><i data-icon="search"></i><input id="subscription-search" type="search" placeholder="搜索订阅名称" aria-label="搜索订阅名称"></label><span id="subscription-count" class="muted">—</span><div class="inline-actions"><button class="icon-button" id="refresh-subscriptions" title="刷新全部用量" aria-label="刷新全部用量"><i data-icon="refresh"></i></button><button class="primary-button" id="open-import"><i data-icon="plus"></i><span>导入订阅</span></button></div></div>
+      <div id="subscription-operation" class="subscription-operation" role="status" hidden></div>
+      <div id="subscription-list" class="subscription-grid"></div>
+      <p class="empty-state" id="subscription-empty" hidden>没有匹配的订阅</p>
+    </section>
+    <section id="logs-view" class="view" aria-label="日志" hidden>
+      <div class="log-toolbar"><label>级别 <select id="log-level"><option value="all">全部</option><option value="INFO">信息</option><option value="WARN">警告</option><option value="ERROR">错误</option><option value="DEBUG">调试</option></select></label><span id="log-count" class="muted">0 条</span><div class="inline-actions"><button class="icon-button" id="pause-logs" title="暂停自动滚动" aria-label="暂停自动滚动" aria-pressed="false"><i data-icon="pause"></i></button><button class="icon-button" id="clear-logs" title="清空显示" aria-label="清空显示"><i data-icon="refresh"></i></button></div></div>
+      <div class="log-surface" id="log-surface" tabindex="0" aria-label="运行日志"><div id="log-entries"></div><p class="empty-state" id="empty-logs">尚无运行日志</p></div>
+    </section>
+    <section id="settings-view" class="view" aria-label="设置" hidden>
+      <div class="settings-section"><div><h2 class="section-title" id="theme-label">外观</h2><p class="muted" id="theme-status">—</p></div><button class="secondary-button" id="open-appearance" type="button"><i data-icon="palette"></i><span>主题与字体</span></button></div>
+      <div class="settings-section"><div><h2 class="section-title"><label for="startup-toggle">登录后后台启动</label></h2><p class="muted" id="startup-status">—</p></div><label class="switch"><input id="startup-toggle" type="checkbox" role="switch" aria-label="登录后后台启动" disabled><span></span></label></div>
+      <div class="settings-section"><div><h2 class="section-title"><label for="notify-toggle">节点自动切换桌面通知</label></h2><p class="muted" id="notify-status">后台自动切换节点时弹出 Windows 通知</p></div><div class="inline-actions"><button type="button" class="secondary-button" id="test-notify" disabled><i data-icon="bell"></i><span>测试通知</span></button><label class="switch"><input id="notify-toggle" type="checkbox" role="switch" aria-label="节点自动切换桌面通知" disabled><span></span></label></div></div>
+      <div class="settings-section"><div><h2 class="section-title"><label for="skip-exhausted-toggle">自动避让已耗尽订阅</label></h2><p class="muted">当某个订阅流量用尽时，巡检自动切到其他可用订阅节点</p></div><label class="switch"><input id="skip-exhausted-toggle" type="checkbox" role="switch" aria-label="自动避让已耗尽订阅" disabled><span></span></label></div>
+      <div class="settings-section"><div><h2 class="section-title"><label for="exclude-info-toggle">自动过滤机场信息伪节点</label></h2><p class="muted">自动排除“剩余流量 / 官网 / 到期提醒”等非代理提示项</p></div><label class="switch"><input id="exclude-info-toggle" type="checkbox" role="switch" aria-label="自动过滤机场信息伪节点" disabled><span></span></label></div>
+      <form id="bypass-form" class="settings-editor">
+        <div class="section-heading"><div><h2 class="section-title"><label for="bypass-domains">系统代理直连域名（公司内网与系统层绕过）</label></h2><p class="muted">公网分流请前往「路由」页配置；此处仅用于让公司内网或本地地址彻底绕过系统代理</p></div><span class="muted" id="bypass-status" role="status">—</span></div>
+        <textarea id="bypass-domains" rows="6" maxlength="7000" spellcheck="false" placeholder="corp.example.com&#10;*.corp.example.com" aria-describedby="bypass-status" disabled></textarea>
+        <div class="editor-actions"><button type="button" class="icon-button" id="discard-bypass" title="撤销未保存修改" aria-label="撤销未保存修改" disabled><i data-icon="refresh"></i></button><button type="submit" class="secondary-button" id="save-bypass" disabled><i data-icon="check"></i><span>保存并应用</span></button></div>
+      </form>
+      <h2 class="section-title">运行环境</h2><dl class="settings-list"><div><dt>sing-box 版本</dt><dd id="setting-version">—</dd></div><div><dt>源配置</dt><dd id="setting-config">—</dd></div><div><dt>程序路径</dt><dd id="setting-executable">—</dd></div><div><dt>HTTP 代理</dt><dd id="setting-http">—</dd></div><div><dt>SOCKS5 代理</dt><dd id="setting-socks">—</dd></div><div><dt>Clash API</dt><dd id="setting-api">—</dd></div><div><dt>管理服务</dt><dd id="setting-manager">—</dd></div><div><dt>进程 PID</dt><dd id="setting-pid">—</dd></div></dl>
+      <div class="settings-section"><div><h2 class="section-title">系统代理</h2><p class="muted" id="setting-proxy">—</p></div><button class="secondary-button" id="restore-proxy"><i data-icon="refresh"></i>恢复原代理</button></div>
+      <div class="settings-section"><div><h2 class="section-title">管理器</h2><p class="muted">退出时停止代理并恢复原设置</p></div><button class="danger-button" id="exit-manager"><i data-icon="power"></i>退出管理器</button></div>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+  </main>
+</div>
+<dialog id="subscription-import" aria-labelledby="subscription-import-title"><form id="subscription-import-form" novalidate><header class="dialog-heading"><h2 id="subscription-import-title">导入订阅</h2><button class="icon-button" type="button" id="close-import" title="关闭" aria-label="关闭导入"><i data-icon="close"></i></button></header><div class="import-tabs" role="tablist" aria-label="导入方式"><button type="button" role="tab" aria-selected="true" data-import-type="link">订阅链接</button><button type="button" role="tab" aria-selected="false" data-import-type="file">本地文件</button></div><label class="dialog-field">订阅名称<input id="subscription-import-name" maxlength="100" autocomplete="off" placeholder="选填"></label><label class="dialog-field" id="import-url-field">订阅链接<input id="subscription-import-url" type="url" maxlength="8192" autocomplete="off" spellcheck="false" placeholder="https://" aria-describedby="subscription-import-error"></label><label class="dialog-field" id="import-file-field" hidden>配置文件<input id="subscription-import-file" type="file" accept=".json,.yaml,.yml" aria-describedby="subscription-import-error"></label><label class="import-activate"><input type="checkbox" id="subscription-import-activate">导入后切换使用</label><p id="subscription-import-error" class="dialog-error" role="alert" hidden></p><footer class="dialog-footer"><span id="subscription-import-progress" class="muted" role="status"></span><button class="primary-button" id="submit-subscription-import" type="submit"><i data-icon="plus"></i><span>导入</span></button></footer></form></dialog>
+<dialog id="subscription-rename" aria-labelledby="subscription-rename-title"><form id="subscription-rename-form"><header class="dialog-heading"><h2 id="subscription-rename-title">重命名订阅</h2><button class="icon-button" type="button" id="close-rename" title="关闭" aria-label="关闭重命名"><i data-icon="close"></i></button></header><label class="dialog-field">名称<input id="subscription-rename-name" maxlength="100" required></label><p id="subscription-rename-error" class="dialog-error" role="alert" hidden></p><footer class="dialog-footer"><button class="primary-button" type="submit"><i data-icon="check"></i><span>保存</span></button></footer></form></dialog>
+<dialog id="subscription-reimport" aria-labelledby="subscription-reimport-title" aria-describedby="subscription-reimport-copy"><header class="dialog-heading"><h2 id="subscription-reimport-title">重新导入订阅</h2><button class="icon-button" type="button" id="close-reimport" title="关闭" aria-label="关闭重新导入"><i data-icon="close"></i></button></header><p class="dialog-copy" id="subscription-reimport-copy">—</p><footer class="dialog-footer"><button class="secondary-button" type="button" id="cancel-reimport">取消</button><button class="primary-button" type="button" id="confirm-reimport"><i data-icon="refresh"></i><span>重新导入</span></button></footer></dialog>
+<dialog id="rule-dialog" aria-labelledby="rule-dialog-title">
+  <form id="rule-form" novalidate>
+    <header class="dialog-heading"><h2 id="rule-dialog-title">添加规则</h2><button class="icon-button" type="button" id="close-rule-dialog" title="关闭" aria-label="关闭"><i data-icon="close"></i></button></header>
+    <label class="dialog-field">匹配类型
+      <select id="rule-type">
+        <option value="domain_suffix">域名后缀（推荐，如 openai.com 含所有子域名）</option>
+        <option value="domain">精确域名（仅匹配该域名本身）</option>
+        <option value="domain_keyword">域名关键词（域名包含该词即命中）</option>
+        <option value="ip_cidr">IP / CIDR 网段（如 149.154.160.0/20）</option>
+      </select>
+    </label>
+    <label class="dialog-field">匹配值
+      <input id="rule-value" maxlength="253" autocomplete="off" spellcheck="false" placeholder="例如 claude.ai 或 github.com" required>
+    </label>
+    <label class="dialog-field">出口目标
+      <select id="rule-target"></select>
+    </label>
+    <label class="dialog-field">备注（选填）
+      <input id="rule-note" maxlength="120" autocomplete="off" placeholder="例如 工作 AI 站点">
+    </label>
+    <p id="rule-dialog-error" class="dialog-error" role="alert" hidden></p>
+    <footer class="dialog-footer">
+      <button type="button" class="secondary-button" id="cancel-rule-dialog">取消</button>
+      <button type="submit" class="primary-button" id="submit-rule-dialog"><i data-icon="check"></i><span>确定</span></button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="group-dialog" class="group-dialog" aria-labelledby="group-dialog-title">
+  <form id="group-form" novalidate>
+    <header class="dialog-heading"><h2 id="group-dialog-title">新建节点组</h2><button class="icon-button" type="button" id="close-group-dialog" title="关闭" aria-label="关闭"><i data-icon="close"></i></button></header>
+    <div class="group-form-grid">
+      <label class="dialog-field">节点组名称
+        <input id="group-name" maxlength="60" autocomplete="off" placeholder="例如 AI 专用 / 香港低延迟" required>
+      </label>
+      <label class="dialog-field">切换策略
+        <select id="group-strategy">
+          <option value="urltest">自动优选（定时测延迟选最快）</option>
+          <option value="fallback">故障转移（按顺序优先，挂了切下一个）</option>
+          <option value="selector">手动选择（固定选用指定节点或子组）</option>
+        </select>
+      </label>
+    </div>
+    <div class="dialog-field">
+      <span>参与来源订阅（不勾选表示使用全部已启用订阅）</span>
+      <div id="group-sub-checks" class="check-chip-list"></div>
+    </div>
+    <div class="group-form-grid">
+      <label class="dialog-field">包含关键词 / 正则（选填）
+        <input id="group-include" maxlength="300" autocomplete="off" spellcheck="false" placeholder="例如 新加坡|日本|美国">
+      </label>
+      <label class="dialog-field">排除关键词 / 正则（选填）
+        <input id="group-exclude" maxlength="300" autocomplete="off" spellcheck="false" placeholder="例如 香港|0\.1x|不推荐">
+      </label>
+    </div>
+    <div class="group-form-grid group-form-triple" id="group-probe-fields">
+      <label class="dialog-field">巡检间隔（分钟）
+        <input id="group-interval" type="number" min="1" max="1440" value="30">
+      </label>
+      <label class="dialog-field">防抖容差（ms）
+        <input id="group-tolerance" type="number" min="0" max="5000" value="50">
+      </label>
+      <label class="dialog-field">超时（ms）
+        <input id="group-timeout" type="number" min="1000" max="30000" value="5000">
+      </label>
+    </div>
+    <div class="group-bw-row" id="group-bw-row">
+      <label class="import-activate"><input type="checkbox" id="group-bw-enabled">启用低频真实下载测速（每组前 5 个低延迟节点，消耗约 1.5 MB/节点）</label>
+      <label class="group-bw-interval"><span>间隔（分钟）</span><input id="group-bw-interval" type="number" min="15" max="1440" value="120"></label>
+    </div>
+    <div class="dialog-field" id="group-nested-field">
+      <span>嵌套引用其他节点组（选填，例如故障转移引用不同订阅的自动组）</span>
+      <div id="group-nested-checks" class="check-chip-list"></div>
+    </div>
+    <div class="dialog-field">
+      <div class="section-heading"><span>当前筛选匹配预览</span><span class="muted" id="group-preview-count">0 个成员</span></div>
+      <div id="group-preview-list" class="group-preview-list"></div>
+    </div>
+    <p id="group-dialog-error" class="dialog-error" role="alert" hidden></p>
+    <footer class="dialog-footer">
+      <span class="muted" id="group-dialog-hint">保存后会校验并应用到 sing-box</span>
+      <button type="button" class="secondary-button" id="cancel-group-dialog">取消</button>
+      <button type="submit" class="primary-button" id="submit-group-dialog"><i data-icon="check"></i><span>保存并应用</span></button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title"><form method="dialog"><header class="dialog-heading appearance-head"><h2 id="appearance-title">外观</h2><div class="segments appearance-mode" id="appearance-mode" data-pref="system" role="group" aria-label="明暗模式"><span class="segment-indicator"></span><button type="button" data-mode-pref="system" aria-pressed="true">跟随系统</button><button type="button" data-mode-pref="light" aria-pressed="false">浅色</button><button type="button" data-mode-pref="dark" aria-pressed="false">深色</button></div><button class="icon-button" type="button" id="close-appearance" title="关闭" aria-label="关闭外观"><i data-icon="close"></i></button></header><div class="appearance-body"><section class="appearance-block"><div class="appearance-block-head"><h3>字体</h3><p>可输入系统内任意字体名称</p></div><div class="font-row"><input id="font-input" list="font-options" placeholder="跟随主题字体，或输入任意系统字体" autocomplete="off" spellcheck="false" aria-label="界面字体"><datalist id="font-options"></datalist><button class="secondary-button" type="button" id="font-detect"><i data-icon="search"></i><span>读取本机字体</span></button><button class="secondary-button" type="button" id="font-reset"><i data-icon="refresh"></i><span>跟随主题</span></button></div><p class="font-hint" id="font-status">输入字体名后按回车应用。读取本机字体需要浏览器授权。</p></section><section class="appearance-block"><div class="appearance-block-head"><h3>主题</h3><p>每套都带浅色与深色</p></div><div class="skin-grid" id="skin-grid" role="group" aria-label="主题风格"></div></section></div><footer class="appearance-footer"><p>设置只保存在当前浏览器</p><button class="primary-button" type="button" id="close-appearance-done"><span>完成</span></button></footer></form></dialog>
+</body></html>

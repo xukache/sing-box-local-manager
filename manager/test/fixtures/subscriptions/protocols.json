@@ -1,0 +1,8 @@
+[
+  {"name":"SS fixture","type":"ss","server":"192.0.2.1","port":443,"cipher":"aes-128-gcm","password":"fixture-ss-password"},
+  {"name":"Trojan fixture","type":"trojan","server":"192.0.2.2","port":443,"password":"fixture-trojan-password"},
+  {"name":"VLESS fixture","type":"vless","server":"192.0.2.3","port":443,"uuid":"11111111-1111-4111-8111-111111111111"},
+  {"name":"HY2 fixture","type":"hysteria2","server":"192.0.2.4","port":443,"password":"fixture-hy2-password"},
+  {"name":"AnyTLS fixture","type":"anytls","server":"192.0.2.5","port":443,"password":"fixture-anytls-password"},
+  {"name":"Unsupported fixture","type":"not-a-protocol","server":"192.0.2.6","port":443,"password":"fixture-unsupported"}
+]

@@ -1,0 +1,25 @@
+# 可重下的大件与运行产物
+*.exe
+*.dll
+cache.db
+config.json
+config.json.*.bak
+
+# 真实订阅内容，含节点凭据
+*.import.yaml
+*.secret.yaml
+
+# 本机运行状态与用户数据
+manager/runtime/
+manager/subscriptions/
+manager/backups/
+manager/browser-bypass.json
+manager/preferences.json
+manager/routing-policy.json
+node_modules/
+
+# 任务过程文件、测试生成证据与本机归档
+docs/evidence/
+local/
+.oil-ui/
+10-领域/

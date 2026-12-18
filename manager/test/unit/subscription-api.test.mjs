@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeServer } from '../../src/server.mjs';
+import { subscriptionHarness, sampleSource } from '../fixtures/subscription-harness.mjs';
+
+test('subscription APIs authenticate, preserve limits and expose asynchronous real service results', async t => {
+  const { controller } = await subscriptionHarness(t);
+  const { server, token } = makeServer(controller);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const api = (route, body, headers = {}) => fetch(origin + route, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Manager-Token': token, 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  assert.equal((await fetch(origin + '/api/subscriptions')).status, 403);
+  assert.equal((await api('/api/subscriptions', undefined, { Origin: 'https://foreign.invalid' })).status, 403);
+  const response = await api('/api/subscriptions/import', { type: 'file', name: '备用', content: JSON.stringify({ ...sampleSource(), padding: 'x'.repeat(10000) }) });
+  assert.equal(response.status, 202);
+  const { operationId } = await response.json();
+  await controller.operations.find(item => item.id === operationId).promise;
+  let state = await (await api('/api/state')).json();
+  const job = state.operations.find(item => item.id === operationId);
+  assert.equal(job.status, 'succeeded');
+  const id = job.result.id;
+  assert.equal(state.selectedSubscriptionId, 'local-original');
+  const preview = await (await api(`/api/subscriptions/nodes?id=${id}`)).json();
+  assert.equal(preview.nodes.length, 2);
+  assert(!JSON.stringify(preview).includes('fixture-password'));
+  assert.equal((await api('/api/mode', { mode: 'x'.repeat(9000) })).status, 413);
+  assert.equal((await api('/api/subscriptions/import', { type: 'file', content: 'x'.repeat(6 * 1024 * 1024) })).status, 413);
+  const switching = await (await api('/api/subscriptions/activate', { id })).json();
+  await controller.operations.find(item => item.id === switching.operationId).promise;
+  state = await (await api('/api/state')).json();
+  assert.equal(state.selectedSubscriptionId, id); assert.equal(state.phase, 'stopped');
+  assert.equal((await api('/api/subscriptions/remove', { id })).status, 409);
+  assert.equal((await api('/api/subscriptions/rename', { id, name: '<b>name</b>' })).status, 200);
+});

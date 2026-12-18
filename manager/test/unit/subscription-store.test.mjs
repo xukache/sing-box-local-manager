@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { SubscriptionStore } from '../../src/subscriptions/store.mjs';
+import { configuration, writeJson } from '../../src/core/config.mjs';
+
+const source = { inbounds: [{ type: 'mixed', listen: '127.0.0.1', listen_port: 23456 }], experimental: { clash_api: { external_controller: '127.0.0.1:23457' } }, outbounds: [{ type: 'selector', tag: 'select', outbounds: ['node'], default: 'node' }, { type: 'trojan', tag: 'node', server: '192.0.2.1', password: 'fixture' }], route: { final: 'select' } };
+test('subscription migration is idempotent and failed commit preserves saved data', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'subscription store '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let deny = false;
+  const store = await new SubscriptionStore(root, { write: async (...args) => { if (deny) throw new Error('write denied'); return writeJson(...args); } }).init(configuration(source), { selection: 'node' });
+  assert.equal(store.get().selection, 'node');
+  const original = await readFile(store.file, 'utf8');
+  deny = true;
+  await assert.rejects(store.transact(next => { next.items[0].name = 'changed'; }));
+  assert.equal(store.get().name, '默认配置');
+  assert.equal(await readFile(store.file, 'utf8'), original);
+  deny = false;
+  const revision = store.data.revision;
+  await Promise.all([store.transact(next => { next.items[0].name = 'first'; }), store.transact(next => { next.items[0].name = 'second'; })]);
+  assert.equal(store.get().name, 'second');
+  await assert.rejects(store.transact(() => {}, revision), { status: 409 });
+  const reloaded = await new SubscriptionStore(root).init(configuration(source), { selection: null });
+  assert.equal(reloaded.data.items.length, 1);
+  assert.equal(reloaded.get().selection, 'node');
+  const id = randomUUID();
+  const configRevision = await store.snapshot(id, source);
+  await store.transact(next => { next.items.push({ ...next.items[0], id, configRevision, revision: 1 }); });
+  await store.select(id, 'node');
+  assert.equal((await store.loadConfig()).metadata.nodes[0].name, 'node');
+});

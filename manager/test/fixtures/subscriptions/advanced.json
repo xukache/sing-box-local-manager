@@ -1,0 +1,41 @@
+{
+  "proxies": [
+    { "name": "tls-ws", "type": "trojan", "server": "192.0.2.10", "port": 443, "password": "fixture-ws", "sni": "ws.example.test", "skip-cert-verify": false, "alpn": ["http/1.1"], "client-fingerprint": "chrome", "network": "ws", "ws-opts": { "path": "/socket", "headers": { "Host": "ws.example.test" }, "max-early-data": 2048, "early-data-header-name": "Sec-WebSocket-Protocol" }, "udp": true, "tfo": true },
+    { "name": "grpc", "type": "vless", "server": "192.0.2.11", "port": 443, "uuid": "11111111-1111-4111-8111-111111111111", "tls": true, "servername": "grpc.example.test", "network": "grpc", "grpc-opts": { "grpc-service-name": "fixture-service" }, "packet-encoding": "xudp" },
+    { "name": "reality", "type": "vless", "server": "192.0.2.12", "port": 443, "uuid": "22222222-2222-4222-8222-222222222222", "tls": true, "sni": "reality.example.test", "client-fingerprint": "chrome", "flow": "xtls-rprx-vision", "reality-opts": { "public-key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "short-id": "aabbccdd" }, "network": "tcp" },
+    { "name": "ss-obfs", "type": "ss", "server": "192.0.2.13", "port": 443, "cipher": "aes-128-gcm", "password": "fixture-obfs", "plugin": "obfs", "plugin-opts": { "mode": "http", "host": "obfs.example.test" } },
+    { "name": "ss-v2ray", "type": "ss", "server": "192.0.2.14", "port": 443, "cipher": "chacha20-ietf-poly1305", "password": "fixture-plugin", "plugin": "v2ray-plugin", "plugin-opts": { "mode": "websocket", "host": "plugin.example.test", "path": "/ws", "tls": true, "mux": false } },
+    { "name": "hy2", "type": "hysteria2", "server": "192.0.2.15", "port": 443, "password": "fixture-hy2", "sni": "hy2.example.test", "skip-cert-verify": true, "alpn": ["h3"], "up": 100, "down": 200, "obfs": "salamander", "obfs-password": "fixture-salamander" },
+    { "name": "anytls", "type": "anytls", "server": "192.0.2.16", "port": 443, "password": "fixture-anytls", "sni": "anytls.example.test", "idle-session-check-interval": 30, "idle-session-timeout": 60, "min-idle-session": 2 },
+    { "name": "direct", "type": "trojan", "server": "192.0.2.17", "port": 443, "password": "fixture-collision" }
+  ],
+  "proxy-groups": [
+    { "name": "select", "type": "select", "proxies": ["nested", "auto", "direct", "DIRECT"], "default": "nested" },
+    { "name": "nested", "type": "select", "proxies": ["grpc", "tls-ws"], "default": "tls-ws" },
+    { "name": "auto", "type": "url-test", "proxies": ["hy2", "anytls"], "url": "http://127.0.0.1:9/health", "interval": 600, "tolerance": 75 }
+  ],
+  "rules": [
+    "DOMAIN,exact.example.test,select",
+    "DOMAIN-SUFFIX,suffix.example.test,nested",
+    "DOMAIN-KEYWORD,keyword,auto",
+    "IP-CIDR,203.0.113.0/24,DIRECT",
+    "IP-CIDR6,2001:db8::/32,DIRECT",
+    "SRC-IP-CIDR,192.0.2.0/24,DIRECT",
+    "DST-PORT,8443,direct",
+    "SRC-PORT,12345,DIRECT",
+    "NETWORK,udp,DIRECT",
+    "PROCESS-NAME,fixture.exe,REJECT",
+    "PROCESS-PATH,C:\\fixture.exe,DIRECT",
+    "MATCH,select"
+  ],
+  "dns": {
+    "enable": true, "ipv6": false, "enhanced-mode": "redir-host", "respect-rules": false,
+    "default-nameserver": ["1.1.1.1"],
+    "nameserver": ["https://dns.example.test/dns-query#select"],
+    "nameserver-policy": {
+      "exact.example.test": "udp://127.0.0.1:5353#DIRECT",
+      "+.suffix.example.test": ["tcp://192.0.2.53:53#nested"],
+      "*.wild.example.test": "tls://192.0.2.54:853#direct"
+    }
+  }
+}

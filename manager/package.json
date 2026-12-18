@@ -1,0 +1,14 @@
+{
+  "name": "sing-box-local-manager",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "launch": "node src/cli/launch.mjs",
+    "test": "node --test --test-isolation=none test/unit/*.test.mjs"
+  },
+  "dependencies": {
+    "undici": "8.13.1",
+    "yaml": "2.9.1"
+  }
+}
