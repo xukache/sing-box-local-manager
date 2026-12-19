@@ -97,8 +97,8 @@ test('cross-subscription composer builds whitelist & blacklist configs that pass
     { id: 'sub-b', name: '备用订阅', usage: { status: 'known', exhausted: false } },
   ];
   const configs = new Map([
-    ['sub-a', makeSubConfig(['剩余流量：10 GB', '香港-01', '新加坡-01'])],
-    ['sub-b', makeSubConfig(['官网:test.com', '日本-01', '香港-01'])],
+    ['sub-a', makeSubConfig(['剩余流量：10 GB', '香港-01', '台湾-01', '新加坡-01'])],
+    ['sub-b', makeSubConfig(['官网:test.com', '日本-01', 'Taiwan-01', '香港-01'])],
   ]);
 
   const policy = createDefaultPolicy(['sub-a', 'sub-b']);
@@ -116,7 +116,7 @@ test('cross-subscription composer builds whitelist & blacklist configs that pass
   // Info nodes excluded from custom groups
   const defaultMembers = whitelist.resolvedGroups.get('default-proxy');
   assert.equal(defaultMembers.some(m => m.label.includes('剩余流量') || m.label.includes('官网')), false);
-  // AI group excludes 香港 and includes 新加坡 + 日本 across BOTH subscriptions!
+  // AI group excludes 香港/台湾 and includes 新加坡 + 日本 across BOTH subscriptions!
   const aiMembers = whitelist.resolvedGroups.get('ai-group');
   assert.equal(aiMembers.length, 2);
   assert.ok(aiMembers.some(m => m.subscriptionId === 'sub-a' && m.label === '新加坡-01'));
