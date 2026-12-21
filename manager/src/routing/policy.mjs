@@ -106,7 +106,7 @@ export function createDefaultPolicy(subscriptionIds = []) {
         strategy: 'urltest',
         subscriptionIds: [],
         include: '',
-        exclude: '不推荐|0\\.1x',
+        exclude: '香港|台湾|HongKong|Taiwan|不推荐|0\\.1x',
         manualInclude: [],
         manualExclude: [],
         order: [],

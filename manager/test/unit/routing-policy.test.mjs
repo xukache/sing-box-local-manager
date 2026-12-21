@@ -113,9 +113,10 @@ test('cross-subscription composer builds whitelist & blacklist configs that pass
   assert.equal(whitelist.source.route.final, 'direct');
   assert.equal(whitelist.source.route.rule_set, undefined);
   assert.equal(whitelist.source.dns.final, 'local');
-  // Info nodes excluded from custom groups
+  // Info nodes and 香港/台湾 excluded from custom groups
   const defaultMembers = whitelist.resolvedGroups.get('default-proxy');
   assert.equal(defaultMembers.some(m => m.label.includes('剩余流量') || m.label.includes('官网')), false);
+  assert.equal(defaultMembers.some(m => /香港|台湾|HongKong|Taiwan/i.test(m.label)), false);
   // AI group excludes 香港/台湾 and includes 新加坡 + 日本 across BOTH subscriptions!
   const aiMembers = whitelist.resolvedGroups.get('ai-group');
   assert.equal(aiMembers.length, 2);
@@ -161,6 +162,13 @@ test('route match tester evaluates private IP, bypass, custom rules, presets and
   assert.equal(aiHit.action, 'proxy');
   assert.equal(aiHit.target, 'ai-group');
   assert.equal(aiHit.presetId, 'ai');
+  // Antigravity CLI backend domains hit AI group instead of falling through to Google/default-proxy
+  for (const host of ['daily-cloudcode-pa.googleapis.com', 'cloudcode-pa.googleapis.com', 'aicode.googleapis.com', 'antigravity-cli-auto-updater-974169037036.us-central1.run.app']) {
+    const agHit = testRouteMatch(host, policy, bypass);
+    assert.equal(agHit.action, 'proxy');
+    assert.equal(agHit.target, 'ai-group');
+    assert.equal(agHit.presetId, 'ai');
+  }
   // Telegram IP CIDR preset
   const tgIp = testRouteMatch('149.154.167.50', policy, bypass);
   assert.equal(tgIp.action, 'proxy');
