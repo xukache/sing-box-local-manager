@@ -1,13 +1,12 @@
-import { access } from 'node:fs/promises';
+import { access, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { executeFile } from '../core/processes.mjs';
-import { readJson } from '../core/config.mjs';
-import { getWinHelperClient } from './win-native.mjs';
+import { readJson, writeJson } from '../core/config.mjs';
 
-const helper = fileURLToPath(new URL('./windows-proxy.ps1', import.meta.url));
 const registryKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
 const registryNames = ['ProxyEnable', 'ProxyServer', 'ProxyOverride', 'AutoConfigURL', 'AutoDetect'];
+const bypassPattern = /^(\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+const kindToRegType = { String: 'REG_SZ', ExpandString: 'REG_EXPAND_SZ', DWord: 'REG_DWORD' };
 
 export function parseRegistryQuery(output) {
   if (typeof output !== 'string' || !output.toLowerCase().includes('hkey_current_user\\software\\microsoft\\windows\\currentversion\\internet settings')) throw new Error('Windows Internet Settings is unavailable.');
@@ -46,49 +45,148 @@ function valuesMatch(actual, expected) {
   });
 }
 
+function parseJournalGroup(group) {
+  if (!group || typeof group !== 'object') throw new Error('Invalid proxy recovery record.');
+  const parsed = {};
+  for (const name of registryNames) {
+    const entry = group[name];
+    if (!entry || typeof entry !== 'object' || !['String', 'ExpandString', 'DWord'].includes(entry.kind)) {
+      throw new Error('Invalid proxy recovery record.');
+    }
+    const exists = Boolean(entry.exists);
+    const value = exists && entry.kind === 'DWord' ? Number(entry.value) : (entry.value ?? null);
+    parsed[name] = { exists, kind: entry.kind, value };
+  }
+  return parsed;
+}
+
+function isPartialApplication(actual, record) {
+  if (record.phase !== 'applying') return false;
+  const oldGroup = record.previousExpected ?? record.before;
+  return registryNames.every(name => sameValue(actual[name], oldGroup[name]) || sameValue(actual[name], record.expected[name]));
+}
+
 export class WindowsProxy {
   constructor(runtimeDirectory, options = {}) {
     this.runtimeDirectory = runtimeDirectory;
     this.journal = path.join(runtimeDirectory, 'proxy-recovery.json');
     this.execute = options.execute ?? executeFile;
-    this.useNativeHelper = options.nativeHelper ?? (!options.execute && process.platform === 'win32');
-    this.helperClient = options.helperClient ?? (this.useNativeHelper ? getWinHelperClient(runtimeDirectory) : null);
     this.cached = { available: true, owned: false, enabled: false, recoveryPending: false };
     this.checkedAt = 0;
+  }
+  async readValues() {
+    const { stdout } = await this.execute('reg.exe', ['query', registryKey], { timeout: 15000, maxBuffer: 1024 * 1024 });
+    return parseRegistryQuery(stdout);
+  }
+  async writeValues(targetValues, currentValues = null) {
+    for (const name of registryNames) {
+      const entry = targetValues[name];
+      if (currentValues && sameValue(currentValues[name], entry)) continue;
+      if (entry.exists) {
+        const regType = kindToRegType[entry.kind];
+        if (!regType) throw new Error(`Unsupported registry value kind: ${entry.kind}`);
+        const data = entry.kind === 'DWord' ? String(Math.trunc(Number(entry.value))) : String(entry.value ?? '');
+        await this.execute('reg.exe', ['add', registryKey, '/v', name, '/t', regType, '/d', data, '/f'], { timeout: 15000, maxBuffer: 1024 * 1024 });
+      } else if (!currentValues || currentValues[name]?.exists) {
+        await this.execute('reg.exe', ['delete', registryKey, '/v', name, '/f'], { timeout: 15000, maxBuffer: 1024 * 1024 });
+      }
+    }
+  }
+  async readJournal() {
+    const raw = await readJson(this.journal, null);
+    if (!raw) return null;
+    if (raw.schema !== 1) throw new Error('Unrecognized proxy recovery record.');
+    const record = {
+      schema: 1,
+      phase: raw.phase === 'applying' ? 'applying' : 'active',
+      before: parseJournalGroup(raw.before),
+      expected: parseJournalGroup(raw.expected),
+    };
+    if (raw.previousExpected) record.previousExpected = parseJournalGroup(raw.previousExpected);
+    return record;
+  }
+  async restoreInternal() {
+    const record = await this.readJournal();
+    if (!record) return { restored: false, conflict: false };
+    const actual = await this.readValues();
+    if (valuesMatch(actual, record.before)) {
+      await rm(this.journal, { force: true });
+      return { restored: false, conflict: false };
+    }
+    if (!valuesMatch(actual, record.expected) && !isPartialApplication(actual, record)) {
+      await rm(this.journal, { force: true });
+      return { restored: false, conflict: true };
+    }
+    await this.writeValues(record.before, actual);
+    await rm(this.journal, { force: true });
+    return { restored: true, conflict: false };
   }
   async action(action, port, domains = []) {
     if (process.platform !== 'win32') throw new Error('系统代理控制仅支持 Windows。');
     try {
       if (action === 'status') {
-        const { stdout } = await this.execute('reg.exe', ['query', registryKey], { timeout: 15000, maxBuffer: 1024 * 1024 });
-        const values = parseRegistryQuery(stdout);
+        const values = await this.readValues();
         const journal = await readJson(this.journal, null);
         const enabled = values.ProxyEnable.exists && Number(values.ProxyEnable.value) === 1;
         this.cached = { ...this.cached, available: true, enabled, server: values.ProxyServer.exists ? String(values.ProxyServer.value) : '', owned: journal?.schema === 1 && valuesMatch(values, journal.expected), recoveryPending: journal?.schema === 1, error: undefined };
         this.checkedAt = Date.now();
         return this.cached;
       }
-      let result = null;
-      if (this.helperClient) {
-        const helperArgs = { Action: action, Journal: this.journal };
-        if (port) helperArgs.Port = String(port);
-        if (action === 'enable' && domains.length) helperArgs.Bypass = domains.join(';');
-        try {
-          result = await this.helperClient.call('proxy', helperArgs, { timeoutMs: 15000 });
-        } catch (helperError) {
-          if (helperError.fromHelper) throw helperError;
-          // Fall back to PowerShell helper if the resident native helper could not run.
-          result = null;
+
+      let extra = {};
+      if (action === 'restore') {
+        extra = await this.restoreInternal();
+      } else if (action === 'enable') {
+        const numericPort = Number(port);
+        if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) throw new Error('Invalid proxy port.');
+        for (const item of domains) {
+          if (typeof item !== 'string' || item.length > 255 || !bypassPattern.test(item)) {
+            throw new Error('Invalid bypass domains.');
+          }
         }
+        const record = await this.readJournal();
+        const actual = await this.readValues();
+        if (record && !valuesMatch(actual, record.expected)) {
+          throw new Error('Proxy settings were changed externally. Restore the recovery record before enabling again.');
+        }
+        const before = record ? record.before : actual;
+        const previousExpected = record ? record.expected : null;
+        const expected = {
+          ProxyEnable: { exists: true, kind: 'DWord', value: 1 },
+          ProxyServer: { exists: true, kind: 'String', value: `http=127.0.0.1:${numericPort};https=127.0.0.1:${numericPort}` },
+          ProxyOverride: { exists: true, kind: 'String', value: `<local>;localhost;127.*;[::1]${domains.length ? `;${domains.join(';')}` : ''}` },
+          AutoConfigURL: { exists: false, kind: 'String', value: null },
+          AutoDetect: { exists: true, kind: 'DWord', value: 0 },
+        };
+        if (!record || !valuesMatch(actual, expected)) {
+          const next = { schema: 1, phase: 'applying', before, expected };
+          if (previousExpected) next.previousExpected = previousExpected;
+          await writeJson(this.journal, next);
+          try {
+            await this.writeValues(expected, actual);
+            const verified = await this.readValues();
+            if (!valuesMatch(verified, expected)) throw new Error('Windows proxy settings could not be verified after applying.');
+            await writeJson(this.journal, { schema: 1, phase: 'active', before, expected });
+          } catch (applyError) {
+            try { await this.restoreInternal(); }
+            catch (recoveryError) { throw new Error(`${applyError.message}; Proxy recovery failed: ${recoveryError.message}`); }
+            throw applyError;
+          }
+        }
+      } else {
+        throw new Error(`Unknown proxy action: ${action}`);
       }
-      if (!result) {
-        const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Action', action, '-Journal', this.journal];
-        if (port) args.push('-Port', String(port));
-        if (action === 'enable' && domains.length) args.push('-Bypass', domains.join(';'));
-        const { stdout } = await this.execute('powershell.exe', args, { timeout: 15000, maxBuffer: 1024 * 1024 });
-        result = JSON.parse(stdout.replace(/^\uFEFF/, '').trim());
-      }
-      if (result.error) throw new Error(result.error);
+
+      const current = await this.readValues();
+      const finalRecord = await readJson(this.journal, null);
+      const enabled = current.ProxyEnable.exists && Number(current.ProxyEnable.value) === 1;
+      const result = {
+        ...extra,
+        enabled,
+        server: current.ProxyServer.exists ? String(current.ProxyServer.value) : '',
+        owned: finalRecord?.schema === 1 && valuesMatch(current, finalRecord.expected),
+        recoveryPending: finalRecord?.schema === 1,
+      };
       this.cached = { ...this.cached, ...result, available: true, error: undefined };
       if (action === 'enable' || result.restored) {
         this.cached.writable = true;
@@ -98,7 +196,10 @@ export class WindowsProxy {
       return this.cached;
     } catch (error) {
       let detail = error.message;
-      try { detail = JSON.parse(error.stdout?.trim()).error ?? detail; } catch {}
+      const stderr = typeof error.stderr === 'string' ? error.stderr.trim() : '';
+      try { detail = JSON.parse(error.stdout?.trim()).error ?? detail; } catch {
+        if (stderr) detail = stderr;
+      }
       if (action === 'status') this.cached = { ...this.cached, available: false, error: detail };
       else {
         // Read access can still work when Windows refuses a settings change.

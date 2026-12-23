@@ -8,8 +8,7 @@
 |---|---|---|
 | 启动 / 重启管理器 | 双击根目录 `start-manager.bat` | 若已有旧实例在运行，先平滑停止代理并退出旧进程，再重新启动新版并打开管理页（默认 `http://127.0.0.1:18080`） |
 | 代码升级后重载 | 直接双击 `start-manager.bat` | 自动走 `--restart` 平滑重启流程，无需先手动退出 |
-| 系统托盘快捷操作 | 左键托盘图标打开管理页；右键托盘图标 | 支持一键启停代理、切换系统代理/规则模式/节点组、立即巡检、重启内核与退出管理器；图标颜色实时反映状态（绿=系统代理已开、蓝=仅本地运行、灰=已停止、红=异常） |
-| 仅停代理不退管理页 | 「总览 → 停止代理」或右键托盘 | 停止 `sing-box.exe` 并恢复 Windows 原系统代理设置 |
+| 仅停代理不退管理页 | 「总览 → 停止代理」 | 停止 `sing-box.exe` 并恢复 Windows 原系统代理设置 |
 | 开机/登录后台自启 | 「设置 → 登录后后台启动」 | 管理当前用户启动目录 `SingBoxLocalManager.lnk`，无需管理员权限 |
 | 紧急恢复系统代理 | 先退出管理器，再双击 `recover-proxy.bat` | 按 `manager/runtime/proxy-recovery.json` 恢复原 HKCU 代理设置 |
 
@@ -50,7 +49,7 @@
 | `manager/browser-bypass.json` | Windows 系统代理的直连绕过域名（公司内网与系统层绕过） |
 | `manager/preferences.json` | 代理模式、系统代理与自启偏好 |
 | `manager/subscriptions/` | 订阅元数据、源地址（仅用于刷新用量）、配置快照与缓存 |
-| `manager/runtime/` | 运行期临时配置 `config.json`、进程锁 `manager.lock`、实例记录 `instance.json`、系统代理恢复日志 `proxy-recovery.json`、持久化日志 `controller.log`、首次自动编译缓存的原生助手与托盘（`win-helper.exe` / `win-tray.exe`） |
+| `manager/runtime/` | 运行期临时配置 `config.json`、进程锁 `manager.lock`、实例记录 `instance.json`、系统代理恢复日志 `proxy-recovery.json`、持久化日志 `controller.log` |
 
 **迁移到新电脑**：复制代码目录 + 上述 4 个本地配置文件及 `manager/subscriptions/` + 根目录 `sing-box.exe` / `libcronet.dll`，双击 `start-manager.bat` 即可恢复全部订阅、规则与节点组。
 

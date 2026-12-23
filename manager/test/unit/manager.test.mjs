@@ -306,18 +306,70 @@ test('write denial preserves readable proxy state and does not hide pending reco
   const root = await fixture(t);
   const actions = [];
   const proxy = new WindowsProxy(root, { execute: async (executable, args) => {
-    const action = path.basename(executable).toLowerCase() === 'reg.exe' ? 'status' : args[args.indexOf('-Action') + 1]; actions.push(action);
-    if (action === 'enable') throw Object.assign(new Error('write failed'), { stdout: JSON.stringify({ error: 'Requested registry access is not allowed.' }) });
+    assert.equal(path.basename(executable).toLowerCase(), 'reg.exe');
+    const sub = args[0].toLowerCase();
+    actions.push(sub);
+    if (sub === 'add' || sub === 'delete') throw Object.assign(new Error('write failed'), { stderr: 'Requested registry access is not allowed.' });
     return { stdout: ['HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '    ProxyEnable    REG_DWORD    0x0'].join('\r\n') };
   } });
   const before = Object.fromEntries(['ProxyEnable','ProxyServer','ProxyOverride','AutoConfigURL','AutoDetect'].map(name => [name, { exists: false, kind: name === 'ProxyEnable' || name === 'AutoDetect' ? 'DWord' : 'String', value: null }]));
   const expected = structuredClone(before); expected.ProxyEnable = { exists: true, kind: 'DWord', value: 1 };
+  // First verify external-change refusal still preserves pending recovery & readable state
   await writeFile(proxy.journal, JSON.stringify({ schema: 1, phase: 'active', before, expected }));
-  await assert.rejects(proxy.enable(2334), /Requested registry access/);
+  await assert.rejects(proxy.enable(2334), /changed externally/);
   const state = await proxy.status();
   assert.equal(state.available, true); assert.equal(state.writable, false);
   assert.equal(state.owned, false); assert.equal(state.recoveryPending, true);
-  assert.deepEqual(actions, ['enable', 'status']);
+
+  // Now clear journal and verify registry add denial rolls back and preserves readable state
+  await rm(proxy.journal, { force: true });
+  await assert.rejects(proxy.enable(2334), /Requested registry access/);
+  assert.ok(actions.includes('add'));
+  assert.ok(actions.includes('query'));
+});
+test('proxy enable and restore operate purely through reg.exe with atomic journal recovery', { skip: process.platform !== 'win32' }, async t => {
+  const root = await fixture(t);
+  const runtime = path.join(root, 'manager', 'runtime'); await mkdir(runtime, { recursive: true });
+  const reg = new Map([
+    ['ProxyEnable', { type: 'REG_DWORD', value: '0x0' }],
+    ['ProxyServer', { type: 'REG_SZ', value: 'http=127.0.0.1:9999' }],
+  ]);
+  const formatReg = () => [
+    'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
+    ...[...reg.entries()].map(([k, v]) => `    ${k}    ${v.type}    ${v.value}`),
+  ].join('\r\n');
+  const proxy = new WindowsProxy(runtime, { execute: async (executable, args) => {
+    if (path.basename(executable).toLowerCase() !== 'reg.exe') throw new Error('must only use reg.exe without PowerShell or csc.exe');
+    const sub = args[0].toLowerCase();
+    if (sub === 'query') return { stdout: formatReg() };
+    if (sub === 'add') {
+      const name = args[args.indexOf('/v') + 1];
+      const type = args[args.indexOf('/t') + 1];
+      const val = args[args.indexOf('/d') + 1];
+      reg.set(name, { type, value: type === 'REG_DWORD' ? `0x${Number(val).toString(16)}` : val });
+      return { stdout: 'The operation completed successfully.' };
+    }
+    if (sub === 'delete') {
+      reg.delete(args[args.indexOf('/v') + 1]);
+      return { stdout: 'The operation completed successfully.' };
+    }
+    throw new Error(`unexpected reg subcommand: ${sub}`);
+  } });
+
+  const enabled = await proxy.enable(2334, ['corp.example.com']);
+  assert.equal(enabled.enabled, true);
+  assert.equal(enabled.owned, true);
+  assert.equal(enabled.recoveryPending, true);
+  assert.equal(reg.get('ProxyServer').value, 'http=127.0.0.1:2334;https=127.0.0.1:2334');
+  assert.equal(reg.get('ProxyOverride').value, '<local>;localhost;127.*;[::1];corp.example.com');
+
+  const restored = await proxy.restore();
+  assert.equal(restored.restored, true);
+  assert.equal(restored.conflict, false);
+  assert.equal(restored.enabled, false);
+  assert.equal(restored.recoveryPending, false);
+  assert.equal(reg.get('ProxyServer').value, 'http=127.0.0.1:9999');
+  assert.equal(reg.has('ProxyOverride'), false);
 });
 test('proxy status reads current-user registry through reg.exe and checks the recovery journal', { skip: process.platform !== 'win32' }, async t => {
   const root = await fixture(t);

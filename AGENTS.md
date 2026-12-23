@@ -20,7 +20,7 @@ Windows local manager (`Node.js ESM` + zero-build native web UI) wrapping `sing-
   - `src/core/`: kernel config (`config.mjs`), lifecycle (`controller.mjs`), process helper (`processes.mjs`).
   - `src/routing/`: presets (`presets.mjs`), policy store (`policy.mjs`), cross-sub composer (`composer.mjs`), health/speed scheduler (`scheduler.mjs`).
   - `src/subscriptions/`: subscription service, store, fetcher, parser, usage, Clash translator & sanitizer.
-  - `src/platform/`: Windows adapters (`proxy.mjs`, `startup.mjs`, `bypass.mjs`, `notifier.mjs`, `tray.mjs`), native C# helper/tray compiler & resident daemon (`win-native.mjs`, `win-helper.cs`, `win-tray.cs`), and PowerShell fallbacks (`windows-*.ps1`).
+  - `src/platform/`: Windows adapters (`proxy.mjs` using pure `reg.exe`, `startup.mjs`, `bypass.mjs`, `notifier.mjs`) and PowerShell helpers (`windows-startup.ps1`, `windows-notify.ps1`).
   - `public/`: `index.html`, `styles/style.css`, `scripts/*.js`.
   - `test/`: `unit/*.test.mjs` (automated), `e2e/*.mjs` (browser/live scripts), `fixtures/`.
 
@@ -36,7 +36,7 @@ Windows local manager (`Node.js ESM` + zero-build native web UI) wrapping `sing-
   - PowerShell 5.1 ExecutionPolicy blocks `npm.ps1`; invoke `node` directly (`node --test --test-isolation=none test/unit/*.test.mjs` inside `manager/`).
   - Windows Hyper-V/WinNAT excluded port ranges return `false` on TCP connect probes yet fail `bind()` with `WSAEACCES`. Verify loopback ports with `portBindable()` before assigning dynamic inbounds (`subscription-in`, `speedtest-in`).
   - Write UTF-8 without BOM when generating JSON from PowerShell (`[System.Text.UTF8Encoding]::new($false)`), because `sing-box` rejects UTF-8 BOM.
-  - Native Windows acceleration (`win-native.mjs`): compiles `win-helper.cs` and `win-tray.cs` into gitignored `manager/runtime/*.exe` via built-in `.NET Framework 4.x csc.exe` (C# 5 syntax only) on first run with SHA-256 caching. Keep `WindowsProxy` `status` on `reg.exe`, keep `.ps1` fallbacks intact, pass tray tokens via `stdin` (never CLI args), and keep automated tests headless (`startManager` only launches the tray when `tray: true`).
+  - Zero runtime compilation (`csc.exe` / `Add-Type -TypeDefinition` forbidden): `WindowsProxy` operates exclusively via Microsoft-signed `reg.exe` with atomic Node.js journal recovery (`proxy-recovery.json`), so enterprise XDR/EDR never flags dynamic `.NET` compilation.
 - **Security, CSP & redaction**:
   - `manager/src/server.mjs` enforces `script-src 'self'` and a fixed static whitelist (`files` Map). Register every new asset under `manager/public/` in `files` and load scripts via `<script src="/..." defer>`.
   - Route errors and logs through `createRedactor(...)` so subscription URLs, passwords, UUIDs, Reality keys, and Clash API secrets never surface in UI, logs, or responses.
