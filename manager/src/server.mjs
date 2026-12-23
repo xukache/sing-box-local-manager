@@ -5,6 +5,8 @@ import { readFile, mkdir, open, rm, stat } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Controller } from './core/controller.mjs';
 import { rootDirectory, readJson, writeJson } from './core/config.mjs';
+import { WindowsTray } from './platform/tray.mjs';
+import { closeWinHelperClient } from './platform/win-native.mjs';
 
 const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 const files = new Map([
@@ -67,6 +69,7 @@ export function makeServer(controller, options = {}) {
       if (request.method !== 'POST') return send(405, { error: '请求方法不允许。' });
       const limit = url.pathname === '/api/subscriptions/import' ? 6 * 1024 * 1024 : (url.pathname.startsWith('/api/policy') ? 512 * 1024 : 8192);
       const body = await bodyOf(request, limit);
+      const notifyMutate = () => { try { options.onMutate?.(); } catch {} };
       switch (url.pathname) {
         case '/api/subscriptions/import':
           if (body.activate !== undefined && typeof body.activate !== 'boolean') return send(400, { error: '导入后切换选项无效。' });
@@ -121,6 +124,7 @@ export function makeServer(controller, options = {}) {
           setTimeout(() => { server.close(); server.closeAllConnections(); }, 150).unref(); return;
         default: return send(404, { error: '接口不存在。' });
       }
+      notifyMutate();
       send(200, { ok: true });
     } catch (error) { send(error.status ?? 400, { error: controller.redact(error.message) }); }
   });
@@ -154,7 +158,8 @@ export async function startManager(options = {}) {
   let controller;
   try {
     controller = options.controller ?? await new Controller({ root }).init();
-    const { server, instanceId } = makeServer(controller);
+    let tray = null;
+    const { server, token, instanceId } = makeServer(controller, { onMutate: () => tray?.refresh() });
     const firstPort = options.port ?? 18080;
     for (let port = firstPort; port < firstPort + 20; port++) {
       try {
@@ -169,8 +174,20 @@ export async function startManager(options = {}) {
     const port = server.address().port;
     const instancePath = path.join(runtimeDirectory, 'instance.json');
     await writeJson(instancePath, { pid: process.pid, port, instanceId });
+    if (options.tray === true && process.platform === 'win32' && process.env.SINGBOX_MANAGER_NO_TRAY !== '1') {
+      tray = new WindowsTray(runtimeDirectory, { onLog: (level, text) => controller.log(level, text) });
+      controller.notifier?.setTraySender?.((title, message) => tray.notify(title, message));
+      void tray.start({ port, token, parentPid: process.pid });
+    }
     server.once('close', () => {
-      void (async () => { await rm(instancePath, { force: true }); await lock.close(); await rm(lockPath, { force: true }); })().catch(error => console.error(`管理器记录清理失败：${error.message}`));
+      void (async () => {
+        controller.notifier?.setTraySender?.(null);
+        await tray?.stop().catch(() => {});
+        await closeWinHelperClient(runtimeDirectory).catch(() => {});
+        await rm(instancePath, { force: true });
+        await lock.close();
+        await rm(lockPath, { force: true });
+      })().catch(error => console.error(`管理器记录清理失败：${error.message}`));
     });
     let exiting = false;
     const shutdown = async () => {
@@ -183,12 +200,12 @@ export async function startManager(options = {}) {
     process.once('SIGINT', shutdown); process.once('SIGTERM', shutdown);
     console.log(`sing-box manager: http://127.0.0.1:${port}`);
     if (controller.preferences.autoStart) {
-      void controller.start().catch(error => controller.log('ERROR', `自动启动失败：${error.message}`));
+      void controller.start().then(() => tray?.refresh()).catch(error => controller.log('ERROR', `自动启动失败：${error.message}`));
     }
-    return { server, controller, port };
-  } catch (error) { await lock.close(); await rm(lockPath, { force: true }); throw error; }
+    return { server, controller, port, tray };
+  } catch (error) { await closeWinHelperClient(runtimeDirectory).catch(() => {}); await lock.close(); await rm(lockPath, { force: true }); throw error; }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  startManager().catch(error => { console.error(error.message); process.exitCode = 1; });
+  startManager({ tray: true }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }

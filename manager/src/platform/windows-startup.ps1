@@ -18,9 +18,12 @@ try {
     $shell = New-Object -ComObject WScript.Shell
     $exists = Test-Path -LiteralPath $shortcutPath
     $owned = $false
+    $sameLaunchSuffix = ' -LaunchPath "' + $LaunchPath + '"'
     if ($exists) {
         $shortcut = $shell.CreateShortcut($shortcutPath)
-        $owned = $shortcut.TargetPath -eq $target -and $shortcut.Arguments -ceq $arguments
+        $exactMatch = $shortcut.TargetPath -eq $target -and $shortcut.Arguments -ceq $arguments
+        $legacySameInstall = $shortcut.TargetPath -eq $target -and $shortcut.Arguments -like '*windows-startup.ps1"*' -and $shortcut.Arguments.EndsWith($sameLaunchSuffix, [System.StringComparison]::OrdinalIgnoreCase)
+        $owned = $exactMatch -or $legacySameInstall
     }
     if ($Action -ne 'status' -and $exists -and !$owned) { throw 'Startup shortcut belongs to another installation.' }
     if ($Action -eq 'enable') {

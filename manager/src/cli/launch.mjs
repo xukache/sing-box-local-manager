@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { rootDirectory, readJson } from '../core/config.mjs';
 import { executeFile } from '../core/processes.mjs';
 import { WindowsProxy } from '../platform/proxy.mjs';
+import { closeWinHelperClient } from '../platform/win-native.mjs';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -70,6 +71,7 @@ async function forceStopAndRecover(runtime, pid) {
   }
   if (process.platform === 'win32') {
     await new WindowsProxy(runtime).restore().catch(() => {});
+    await closeWinHelperClient(runtime).catch(() => {});
   }
   await rm(path.join(runtime, 'instance.json'), { force: true }).catch(() => {});
   await rm(path.join(runtime, 'manager.lock'), { force: true }).catch(() => {});
@@ -127,7 +129,7 @@ export async function launch(options = {}) {
         child.unref();
       } finally { await log.close(); }
     }
-    for (let attempt = 0; attempt < 60 && !instance; attempt++) {
+    for (let attempt = 0; attempt < 80 && !instance; attempt++) {
       await pause(250);
       instance = await findInstance(runtime);
     }

@@ -83,7 +83,7 @@ export class Controller {
     this.policy = null;
     this.activePool = null;
     this.resolvedGroups = new Map();
-    this.notifier = options.notifier ?? new WindowsNotifier();
+    this.notifier = options.notifier ?? new WindowsNotifier({ runtimeDirectory: this.runtimeDirectory });
     this.scheduler = new GroupScheduler({
       getPolicy: () => this.policy,
       getResolvedGroups: () => this.resolvedGroups,

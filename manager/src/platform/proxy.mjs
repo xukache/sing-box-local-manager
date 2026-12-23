@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executeFile } from '../core/processes.mjs';
 import { readJson } from '../core/config.mjs';
+import { getWinHelperClient } from './win-native.mjs';
 
 const helper = fileURLToPath(new URL('./windows-proxy.ps1', import.meta.url));
 const registryKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
@@ -47,8 +48,11 @@ function valuesMatch(actual, expected) {
 
 export class WindowsProxy {
   constructor(runtimeDirectory, options = {}) {
+    this.runtimeDirectory = runtimeDirectory;
     this.journal = path.join(runtimeDirectory, 'proxy-recovery.json');
     this.execute = options.execute ?? executeFile;
+    this.useNativeHelper = options.nativeHelper ?? (!options.execute && process.platform === 'win32');
+    this.helperClient = options.helperClient ?? (this.useNativeHelper ? getWinHelperClient(runtimeDirectory) : null);
     this.cached = { available: true, owned: false, enabled: false, recoveryPending: false };
     this.checkedAt = 0;
   }
@@ -64,11 +68,26 @@ export class WindowsProxy {
         this.checkedAt = Date.now();
         return this.cached;
       }
-      const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Action', action, '-Journal', this.journal];
-      if (port) args.push('-Port', String(port));
-      if (action === 'enable' && domains.length) args.push('-Bypass', domains.join(';'));
-      const { stdout } = await this.execute('powershell.exe', args, { timeout: 15000, maxBuffer: 1024 * 1024 });
-      const result = JSON.parse(stdout.replace(/^\uFEFF/, '').trim());
+      let result = null;
+      if (this.helperClient) {
+        const helperArgs = { Action: action, Journal: this.journal };
+        if (port) helperArgs.Port = String(port);
+        if (action === 'enable' && domains.length) helperArgs.Bypass = domains.join(';');
+        try {
+          result = await this.helperClient.call('proxy', helperArgs, { timeoutMs: 15000 });
+        } catch (helperError) {
+          if (helperError.fromHelper) throw helperError;
+          // Fall back to PowerShell helper if the resident native helper could not run.
+          result = null;
+        }
+      }
+      if (!result) {
+        const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Action', action, '-Journal', this.journal];
+        if (port) args.push('-Port', String(port));
+        if (action === 'enable' && domains.length) args.push('-Bypass', domains.join(';'));
+        const { stdout } = await this.execute('powershell.exe', args, { timeout: 15000, maxBuffer: 1024 * 1024 });
+        result = JSON.parse(stdout.replace(/^\uFEFF/, '').trim());
+      }
       if (result.error) throw new Error(result.error);
       this.cached = { ...this.cached, ...result, available: true, error: undefined };
       if (action === 'enable' || result.restored) {
