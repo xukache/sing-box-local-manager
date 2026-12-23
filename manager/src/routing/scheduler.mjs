@@ -4,6 +4,55 @@ import { DEFAULT_BANDWIDTH_BYTES, DEFAULT_BANDWIDTH_URL, DEFAULT_TEST_URL } from
 import { groupOutboundTag, SPEEDTEST_GROUP_TAG } from './composer.mjs';
 
 const HISTORY_LIMIT = 50;
+export const SAME_REGION_MAX_DELAY_MS = 300;
+
+const REGION_PATTERNS = [
+  ['HK', /香港|hong\s*kong|(?:^|[^a-z])hk(?:$|[^a-z])/i],
+  ['TW', /台湾|台灣|taiwan|台北|高雄|台中|(?:^|[^a-z])tw(?:$|[^a-z])/i],
+  ['SG', /新加坡|狮城|singapore|(?:^|[^a-z])sg(?:$|[^a-z])/i],
+  ['JP', /日本|东京|大阪|japan|tokyo|osaka|(?:^|[^a-z])jp(?:$|[^a-z])/i],
+  ['US', /美国|美國|洛杉矶|圣何塞|硅谷|西雅图|united\s*states|\bu\.?s\.?a?\b/i],
+  ['KR', /韩国|韓國|首尔|korea|seoul|(?:^|[^a-z])kr(?:$|[^a-z])/i],
+  ['ID', /印度尼西亚|印尼|indonesia|(?:^|[^a-z])id(?:$|[^a-z])/i],
+  ['IN', /印度|india|(?:^|[^a-z])in(?:$|[^a-z])/i],
+  ['GB', /英国|英國|伦敦|united\s*kingdom|britain|\bu\.?k\.?\b|(?:^|[^a-z])gb(?:$|[^a-z])/i],
+  ['DE', /德国|德國|法兰克福|germany|frankfurt|(?:^|[^a-z])de(?:$|[^a-z])/i],
+  ['FR', /法国|法國|巴黎|france|paris|(?:^|[^a-z])fr(?:$|[^a-z])/i],
+  ['NL', /荷兰|荷蘭|阿姆斯特丹|netherlands|(?:^|[^a-z])nl(?:$|[^a-z])/i],
+  ['CA', /加拿大|canada|(?:^|[^a-z])ca(?:$|[^a-z])/i],
+  ['AU', /澳大利亚|澳洲|悉尼|australia|(?:^|[^a-z])au(?:$|[^a-z])/i],
+  ['MY', /马来西亚|馬來西亞|马来|malaysia|(?:^|[^a-z])my(?:$|[^a-z])/i],
+  ['VN', /越南|vietnam|(?:^|[^a-z])vn(?:$|[^a-z])/i],
+  ['PH', /菲律宾|菲律賓|philippines|(?:^|[^a-z])ph(?:$|[^a-z])/i],
+  ['TH', /泰国|泰國|曼谷|thailand|(?:^|[^a-z])th(?:$|[^a-z])/i],
+  ['TR', /土耳其|turkey|türkiye|(?:^|[^a-z])tr(?:$|[^a-z])/i],
+  ['RU', /俄罗斯|俄羅斯|莫斯科|russia|(?:^|[^a-z])ru(?:$|[^a-z])/i],
+  ['ES', /西班牙|spain|(?:^|[^a-z])es(?:$|[^a-z])/i],
+  ['IT', /意大利|italy|(?:^|[^a-z])it(?:$|[^a-z])/i],
+  ['MX', /墨西哥|mexico|(?:^|[^a-z])mx(?:$|[^a-z])/i],
+  ['BR', /巴西|brazil|(?:^|[^a-z])br(?:$|[^a-z])/i],
+  ['AR', /阿根廷|argentina|(?:^|[^a-z])ar(?:$|[^a-z])/i],
+  ['AE', /迪拜|阿联酋|dubai|uae|(?:^|[^a-z])ae(?:$|[^a-z])/i],
+  ['NG', /尼日利亚|nigeria|(?:^|[^a-z])ng(?:$|[^a-z])/i],
+];
+
+export function regionOfNode(name) {
+  const text = String(name ?? '');
+  if (!text) return null;
+  const flag = text.match(/[\p{Regional_Indicator}]{2}/u);
+  if (flag) {
+    return [...flag[0]].map(char => String.fromCharCode(char.codePointAt(0) - 0x1f1e6 + 65)).join('');
+  }
+  for (const [code, pattern] of REGION_PATTERNS) {
+    if (pattern.test(text)) return code;
+  }
+  return null;
+}
+
+function regionOfMember(member) {
+  if (!member || member.kind === 'group') return null;
+  return regionOfNode(member.label ?? member.rawTag ?? member.outboundTag);
+}
 
 export async function measureDownloadSpeed(proxyPort, options = {}) {
   const bytes = options.bytes ?? DEFAULT_BANDWIDTH_BYTES;
@@ -279,26 +328,62 @@ export class GroupScheduler {
         const currentProbe = currentTag ? results.get(currentTag) : null;
         const currentValid = Boolean(currentMember && currentProbe?.ok && (!skipExhausted || !currentMember.exhausted || usedExhaustedFallback));
         const tolerance = group.toleranceMs ?? 50;
+        const maxSameRegionDelay = SAME_REGION_MAX_DELAY_MS;
+        const currentRegion = regionOfMember(currentMember);
+        const sameRegionReachable = currentRegion
+          ? reachable.filter(item => regionOfMember(item.member) === currentRegion)
+          : [];
+        const bestSameRegion = sameRegionReachable.find(item => item.probe.delay <= maxSameRegionDelay) ?? null;
 
-        let shouldSwitch = false;
+        let target = null;
         let reason = '';
         if (!currentTag || !currentMember) {
-          shouldSwitch = true;
+          target = best;
           reason = '初始化选择延迟最低节点';
         } else if (skipExhausted && currentMember.exhausted && !usedExhaustedFallback) {
-          shouldSwitch = true;
-          reason = '原订阅额度已耗尽，自动切至其他可用订阅';
+          if (bestSameRegion) {
+            target = bestSameRegion;
+            reason = `原订阅额度已耗尽，优先切至同地区(${currentRegion})可用订阅（${bestSameRegion.probe.delay}ms）`;
+          } else {
+            target = best;
+            reason = currentRegion
+              ? `原订阅额度已耗尽且同地区(${currentRegion})无 ≤${maxSameRegionDelay}ms 可用节点，切至其他地区`
+              : '原订阅额度已耗尽，自动切至其他可用订阅';
+          }
         } else if (!currentValid) {
-          shouldSwitch = true;
-          reason = '当前节点不可达，自动切换至最快可用节点';
+          if (bestSameRegion) {
+            target = bestSameRegion;
+            reason = `当前节点不可达，优先切至同地区(${currentRegion})可用节点（${bestSameRegion.probe.delay}ms）`;
+          } else {
+            target = best;
+            reason = currentRegion
+              ? (sameRegionReachable.length
+                ? `当前节点不可达且同地区(${currentRegion})延迟均高于 ${maxSameRegionDelay}ms，切至其他地区最快节点（${best.probe.delay}ms）`
+                : `当前节点不可达且同地区(${currentRegion})无可用节点，切至其他地区最快节点（${best.probe.delay}ms）`)
+              : '当前节点不可达，自动切换至最快可用节点';
+          }
+        } else if (currentRegion) {
+          if (currentProbe.delay <= maxSameRegionDelay) {
+            // Keep staying in the current region while healthy and <= 300ms
+            if (bestSameRegion && bestSameRegion.member.outboundTag !== currentTag && (currentProbe.delay - bestSameRegion.probe.delay) >= tolerance) {
+              target = bestSameRegion;
+              reason = `发现同地区(${currentRegion})更低延迟节点（${currentProbe.delay}ms → ${bestSameRegion.probe.delay}ms）`;
+            }
+          } else if (bestSameRegion) {
+            target = bestSameRegion;
+            reason = `当前节点延迟过高（${currentProbe.delay}ms > ${maxSameRegionDelay}ms），优先切至同地区(${currentRegion})节点（${bestSameRegion.probe.delay}ms）`;
+          } else if (best.member.outboundTag !== currentTag && (best.probe.delay <= maxSameRegionDelay || (currentProbe.delay - best.probe.delay) >= tolerance)) {
+            target = best;
+            reason = `当前节点及同地区(${currentRegion})延迟均高于 ${maxSameRegionDelay}ms，切至其他地区最快节点（${currentProbe.delay}ms → ${best.probe.delay}ms）`;
+          }
         } else if (best.member.outboundTag !== currentTag && (currentProbe.delay - best.probe.delay) >= tolerance) {
-          shouldSwitch = true;
+          target = best;
           reason = `发现更低延迟节点（${currentProbe.delay}ms → ${best.probe.delay}ms）`;
         }
 
-        if (shouldSwitch && best.member.outboundTag !== currentTag) {
-          await this.applySwitch(group, groupTag, currentTag, best.member, currentProbe?.delay ?? null, best.probe.delay, reason, gen);
-          return { groupId, switched: true, from: currentTag, to: best.member.outboundTag, delay: best.probe.delay, reason };
+        if (target && target.member.outboundTag !== currentTag) {
+          await this.applySwitch(group, groupTag, currentTag, target.member, currentProbe?.delay ?? null, target.probe.delay, reason, gen);
+          return { groupId, switched: true, from: currentTag, to: target.member.outboundTag, delay: target.probe.delay, reason };
         }
         return { groupId, switched: false, current: currentTag, delay: currentProbe?.delay ?? best.probe.delay };
       }
@@ -411,12 +496,24 @@ export class GroupScheduler {
           const currentTag = currentInfo.now;
           const okResults = results.filter(item => Number.isFinite(item.mbps) && item.mbps > 0).sort((a, b) => b.mbps - a.mbps);
           const currentResult = results.find(item => item.tag === currentTag);
-          if (okResults.length && (!currentResult || !currentResult.mbps || currentResult.mbps < 0.2) && okResults[0].tag !== currentTag) {
-            const best = okResults[0];
-            const member = (this.hooks.getResolvedGroups()?.get(group.id) ?? []).find(item => item.outboundTag === best.tag);
-            if (member) {
-              const reason = `真实下载测速切换（${best.mbps} MB/s，原节点${currentResult?.error ? '失败' : `${currentResult?.mbps ?? 0} MB/s`}）`;
-              await this.applySwitch(group, groupTag, currentTag, member, null, null, reason, gen);
+          if (okResults.length && (!currentResult || !currentResult.mbps || currentResult.mbps < 0.2)) {
+            const members = this.hooks.getResolvedGroups()?.get(group.id) ?? [];
+            const currentMember = members.find(item => item.outboundTag === currentTag);
+            const currentRegion = regionOfMember(currentMember);
+            const sameRegionFast = currentRegion
+              ? okResults.find(item => {
+                if (item.tag === currentTag || item.mbps < 0.2) return false;
+                return regionOfMember(members.find(m => m.outboundTag === item.tag)) === currentRegion;
+              })
+              : null;
+            const best = sameRegionFast ?? okResults[0];
+            if (best.tag !== currentTag) {
+              const member = members.find(item => item.outboundTag === best.tag);
+              if (member) {
+                const regionNote = sameRegionFast ? `同地区(${currentRegion})优先 · ` : '';
+                const reason = `真实下载测速切换（${regionNote}${best.mbps} MB/s，原节点${currentResult?.error ? '失败' : `${currentResult?.mbps ?? 0} MB/s`}）`;
+                await this.applySwitch(group, groupTag, currentTag, member, null, null, reason, gen);
+              }
             }
           }
         }

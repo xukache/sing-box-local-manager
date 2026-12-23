@@ -6,7 +6,7 @@ import path from 'node:path';
 import { rootDirectory, runtimeConfig } from '../../src/core/config.mjs';
 import { createDefaultPolicy, normalizePolicy, isInfoNode, nodeKeyOf } from '../../src/routing/policy.mjs';
 import { composePolicyConfig, testRouteMatch, groupOutboundTag, SPEEDTEST_GROUP_TAG } from '../../src/routing/composer.mjs';
-import { GroupScheduler } from '../../src/routing/scheduler.mjs';
+import { GroupScheduler, regionOfNode, SAME_REGION_MAX_DELAY_MS } from '../../src/routing/scheduler.mjs';
 import { executeFile } from '../../src/core/processes.mjs';
 import { makeServer } from '../../src/server.mjs';
 import { subscriptionHarness } from '../fixtures/subscription-harness.mjs';
@@ -284,6 +284,133 @@ test('GroupScheduler handles urltest tolerance, fallback failover, exhausted sub
   const bwResults = await scheduler.runBandwidthTest({ groupId: 'default-proxy', trigger: 'manual' });
   assert.equal(bwResults.length, 2);
   assert.equal(groupNow.select, tagB);
+  scheduler.stop();
+});
+
+test('GroupScheduler prefers same-region nodes and only crosses regions when unreachable or > 300ms', async () => {
+  assert.equal(SAME_REGION_MAX_DELAY_MS, 300);
+  // Region normalization across flags, Chinese and English naming
+  assert.equal(regionOfNode('🇸🇬新加坡-01 S 1.0x'), 'SG');
+  assert.equal(regionOfNode('中转-新加坡2|BGP1'), 'SG');
+  assert.equal(regionOfNode('🇸🇬Singapore-01 Z 1.0x'), 'SG');
+  assert.equal(regionOfNode('🇬🇧英国-01 S 1.0x'), 'GB');
+  assert.equal(regionOfNode('🇬🇧U.K.-01 Z 1.0x'), 'GB');
+  assert.equal(regionOfNode('中转-英国|IEPLx4'), 'GB');
+  assert.equal(regionOfNode('🇮🇩印尼-01 T 1.0x'), 'ID');
+  assert.equal(regionOfNode('中转-印度尼西亚|IEPLx4'), 'ID');
+  assert.equal(regionOfNode('🇮🇳印度-01 S 1.0x'), 'IN');
+  assert.equal(regionOfNode('🇺🇸U.S.-01 Z 1.0x'), 'US');
+  assert.equal(regionOfNode('🇷🇺Russia-01 Z 1.0x'), 'RU');
+  assert.equal(regionOfNode('A1'), null);
+
+  const policy = createDefaultPolicy(['sub-a', 'sub-b']);
+  const subs = [
+    { id: 'sub-a', name: '主力订阅', usage: { status: 'known', exhausted: false } },
+    { id: 'sub-b', name: '备用订阅', usage: { status: 'known', exhausted: false } },
+  ];
+  const configs = new Map([
+    ['sub-a', makeSubConfig(['🇸🇬新加坡-01 S 1.0x', '🇯🇵日本-01 S 1.0x'])],
+    ['sub-b', makeSubConfig(['中转-新加坡2|BGP1'])],
+  ]);
+  const composed = composePolicyConfig(sampleBase(), policy, subs, configs);
+  const tagSg1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇸🇬新加坡-01 S 1.0x')).outboundTag;
+  const tagSg2 = composed.pool.byKey.get(nodeKeyOf('sub-b', '中转-新加坡2|BGP1')).outboundTag;
+  const tagJp1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇯🇵日本-01 S 1.0x')).outboundTag;
+
+  const groupNow = {
+    select: tagSg1,
+    [groupOutboundTag('ai-group', 'default-proxy')]: tagSg1,
+    [SPEEDTEST_GROUP_TAG]: tagSg1,
+  };
+  let delays = {};
+  let speeds = {};
+
+  const scheduler = new GroupScheduler({
+    getPolicy: () => policy,
+    getResolvedGroups: () => composed.resolvedGroups,
+    getPool: () => composed.pool,
+    getMeasurements: () => new Map(),
+    getSpeedtestPort: () => 12336,
+    clash: async (route, method = 'GET', body) => {
+      if (route.includes('/delay?')) {
+        const tag = decodeURIComponent(route.split('/')[2]);
+        const value = delays[tag];
+        if (!value) throw new Error('timeout');
+        return { delay: value };
+      }
+      const tag = decodeURIComponent(route.split('/')[2]);
+      if (method === 'PUT') { groupNow[tag] = body.name; return {}; }
+      return { now: groupNow[tag] };
+    },
+    measureDownload: async () => ({ mbps: speeds[groupNow[SPEEDTEST_GROUP_TAG]] ?? 0, bytes: 1572864, elapsedMs: 300 }),
+    onNotify: () => {},
+    onLog: () => {},
+    onGroupSelected: async () => {},
+  });
+  scheduler.running = true;
+
+  // 1. Current SG (180ms <= 300ms) stays put even when JP (40ms) is much faster
+  delays = { [tagSg1]: 180, [tagSg2]: 160, [tagJp1]: 40 };
+  const s1 = await scheduler.checkGroup('ai-group');
+  assert.equal(s1.switched, false);
+  assert.equal(groupNow[groupOutboundTag('ai-group', 'default-proxy')], tagSg1);
+
+  // 2. Same-region SG2 (110ms) beats SG1 (180ms) by >= 50ms -> switches to SG2, NOT faster JP (40ms)
+  delays = { [tagSg1]: 180, [tagSg2]: 110, [tagJp1]: 40 };
+  const s2 = await scheduler.checkGroup('ai-group');
+  assert.equal(s2.switched, true);
+  assert.equal(s2.to, tagSg2);
+  assert.match(s2.reason, /同地区\(SG\)/);
+
+  // 3. Current SG2 unreachable, SG1 healthy at 250ms (<= 300ms) -> stays in SG (SG1), NOT JP (50ms)
+  delays = { [tagSg1]: 250, [tagSg2]: 0, [tagJp1]: 50 };
+  const s3 = await scheduler.checkGroup('ai-group');
+  assert.equal(s3.switched, true);
+  assert.equal(s3.to, tagSg1);
+  assert.match(s3.reason, /同地区\(SG\)/);
+
+  // 4. Current SG1 slow (360ms > 300ms), SG2 healthy at 220ms (<= 300ms) -> switches to SG2, NOT JP (50ms)
+  delays = { [tagSg1]: 360, [tagSg2]: 220, [tagJp1]: 50 };
+  const s4 = await scheduler.checkGroup('ai-group');
+  assert.equal(s4.switched, true);
+  assert.equal(s4.to, tagSg2);
+  assert.match(s4.reason, /同地区\(SG\)/);
+
+  // 5. Current SG2 slow (350ms > 300ms) and other SG1 also > 300ms (340ms) -> switches to JP (60ms)
+  delays = { [tagSg1]: 340, [tagSg2]: 350, [tagJp1]: 60 };
+  const s5 = await scheduler.checkGroup('ai-group');
+  assert.equal(s5.switched, true);
+  assert.equal(s5.to, tagJp1);
+  assert.match(s5.reason, /其他地区/);
+
+  // 6. Current JP unreachable and no other JP exists -> switches to fastest SG (200ms)
+  delays = { [tagSg1]: 200, [tagSg2]: 280, [tagJp1]: 0 };
+  const s6 = await scheduler.checkGroup('ai-group');
+  assert.equal(s6.switched, true);
+  assert.equal(s6.to, tagSg1);
+  assert.match(s6.reason, /同地区\(JP\)无可用节点/);
+
+  // 7. Exhausted subscription avoidance prefers same-region healthy node (SG2 240ms) over JP (50ms)
+  for (const m of composed.resolvedGroups.get('ai-group')) {
+    if (m.subscriptionId === 'sub-a') m.exhausted = true;
+  }
+  delays = { [tagSg1]: 80, [tagSg2]: 240, [tagJp1]: 50 };
+  const s7 = await scheduler.checkGroup('ai-group');
+  assert.equal(s7.switched, true);
+  assert.equal(s7.to, tagSg2);
+  assert.match(s7.reason, /同地区\(SG\)/);
+  for (const m of composed.resolvedGroups.get('ai-group')) m.exhausted = false;
+
+  // 8. When current SG2 is slow (360ms) and JP is also > 300ms (340ms, diff 20ms < 50ms), avoid pointless region flap
+  delays = { [tagSg1]: 380, [tagSg2]: 360, [tagJp1]: 340 };
+  const s8 = await scheduler.checkGroup('ai-group');
+  assert.equal(s8.switched, false);
+  assert.equal(groupNow[groupOutboundTag('ai-group', 'default-proxy')], tagSg2);
+
+  // 9. Bandwidth test prefers healthy same-region node (SG1 5 MB/s) over faster JP (20 MB/s)
+  speeds = { [tagSg2]: 0.05, [tagSg1]: 5.0, [tagJp1]: 20.0 };
+  await scheduler.runBandwidthTest({ groupId: 'ai-group', trigger: 'manual' });
+  assert.equal(groupNow[groupOutboundTag('ai-group', 'default-proxy')], tagSg1);
   scheduler.stop();
 });
 
