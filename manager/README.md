@@ -4,10 +4,7 @@
 
 Windows 本地代理管理器，基于原生 Node.js（ESM）+ 原生前端（零构建、无外部 CDN）管理 sing-box，无需管理员权限或 TUN。使用的内核和 Node.js 版本见[版本清单](../release/versions.json)。
 
-> - 日常运维、启动/重启、系统代理恢复与排错：见根目录 [RUNBOOK.md](../RUNBOOK.md)
-> - 主题、字体与组件规范：见根目录 [DESIGN.md](../DESIGN.md)
-> - 开发协作与工程红线：见根目录 [AGENTS.md](../AGENTS.md)
-> - Clash 兼容矩阵：见根目录 [docs/clash-compatibility-matrix.md](../docs/clash-compatibility-matrix.md)
+[使用与恢复手册](../RUNBOOK.md) · [便携版打包与发布](../release/README.md) · [界面设计](../DESIGN.md) · [开发约定](../AGENTS.md) · [Clash 兼容矩阵](../docs/clash-compatibility-matrix.md)
 
 ## 目录结构
 
@@ -34,17 +31,24 @@ manager/
 
 ## 常用命令
 
+以下命令均从**源码仓库根目录**运行。先按[源码安装步骤](../README.md#从源码运行)准备 Node.js、npm、`sing-box.exe` 和 `libcronet.dll`。便携版用户无需执行这些命令。
+
 ```powershell
-# 全量自动化单元与内核测试
-Set-Location manager
-node --test --test-isolation=none test/unit/*.test.mjs
+# 按锁文件安装依赖
+npm.cmd ci --prefix manager --ignore-scripts
 
-# 启动服务（开发调试）
-node src/server.mjs
+# 运行单元与真实内核测试
+npm.cmd test --prefix manager
 ```
 
-安装锁定依赖：
+开发调试时，先确认当前目录没有其他正在运行的飞羽实例。执行以下命令后，打开终端输出的本地地址。
 
-```bat
-npm ci --prefix manager
+```powershell
+node manager/src/server.mjs
 ```
+
+## 运行环境与数据
+
+- 源码版使用系统中的 Node.js 和 npm。便携版使用根目录的 `runtime/node.exe` 和预装依赖。两种版本都由 `start-manager.bat` 启动，重复执行会重启同一目录的管理器。
+- `manager/runtime/` 保存本机进程记录、临时配置、日志和代理恢复记录。它与便携包的 `runtime/` 用途不同。升级时只复制[备份清单](../RUNBOOK.md#需要备份的内容)列出的个人数据。
+- 自动化测试应使用独立临时目录，模拟 Windows 系统代理和登录启动设置。干净副本没有真实订阅，相关用例会跳过。运行实机联调前先看[联调条件](../RUNBOOK.md#6-开发验证与发布检查)。

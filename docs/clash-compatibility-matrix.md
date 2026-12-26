@@ -1,6 +1,8 @@
-# Clash compatibility matrix / 2026-10-15
+# Clash compatibility matrix
 
-Validated against the bundled sing-box 1.14.0. Input is parsed using pinned yaml 2.9.1 and mapped with structured APIs. The bundled external converter is no longer on the import path. Any field not listed below is rejected by its path before saving; failed kernel checks also prevent saving. This is a deliberately bounded compatibility layer, not full Mihomo compatibility.
+The field and local engine tests below passed with sing-box 1.14.11 and yaml 2.9.1. For the current build, see the [runtime versions](../release/versions.json) and [dependency lockfile](../manager/package-lock.json).
+
+Feiyu parses Clash input locally and maps the supported fields into a sing-box configuration. The importer reports unsupported fields by path and checks the resulting configuration with the kernel before saving. The matrix covers the supported subset of Mihomo behavior.
 
 ## Nodes
 
@@ -27,7 +29,7 @@ Validated against the bundled sing-box 1.14.0. Input is parsed using pinned yaml
 | SS obfs plugin | mode http/tls and explicit host -> obfs-local | fixture and TLS variant |
 | SS v2ray-plugin | explicit mode=websocket, host, path, mux boolean; optional TLS boolean | TLS/mux-off fixture; plain/mux-on variant |
 
-Plugin options containing semicolons/equals are rejected to avoid SIP003 option injection. The embedded 1.14 v2ray-plugin ignores skip-cert-verify, so it is rejected even though a basic check would accept its string. Plugin defaults that differ across implementations are avoided by requiring host/path/mux explicitly. Reference: https://github.com/SagerNet/sing-box/blob/v1.14.0/transport/sip003/v2ray.go . ECH, certificate fingerprints, custom certificates, multiplex/smux, dialer chains, HTTP/H2/XHTTP, port ranges and all unlisted options reject.
+Plugin options containing semicolons or equals signs are rejected to avoid SIP003 option injection. The [sing-box 1.14.11 v2ray-plugin implementation](https://github.com/SagerNet/sing-box/blob/v1.14.11/transport/sip003/v2ray.go) ignores `skip-cert-verify` in plugin options, so Feiyu rejects it even if the kernel accepts the string. Specify `host`, `path` and `mux` explicitly to avoid differences in defaults. The importer rejects ECH, certificate fingerprints, custom certificates, multiplex/smux, dialer chains, HTTP/H2/XHTTP, port ranges and unlisted options.
 
 ## Groups
 
@@ -71,9 +73,12 @@ respect-rules=true, fallback/fallback-filter, fake-IP mode/ranges/filters, hosts
 
 ## Evidence
 
-- Fixtures/assertions/checks: `manager/test/clash-compatibility.test.mjs`, `manager/test/fixtures/subscriptions/advanced.json`, `manager/evidence/clash-compatibility/field-checks.json`.
-- Actual HTTP/DNS and group isolation: `manager/test/clash-live-engine.test.mjs`, `manager/evidence/clash-compatibility/live-engine.json`.
-- UI: `manager/evidence/clash-compatibility/ui.json` and `groups-1365.png`, `groups-390.png`, `groups-320.png`.
-- Prior workflow regression: `manager/evidence/subscriptions/verification-clash-regression.json`.
+The [test instructions](../manager/README.md#常用命令) cover the unit and kernel tests. The UI check runs separately. Generated files are local to `docs/evidence/clash-compatibility/` and are excluded from Git and the portable ZIP.
 
-Remote protocol handshakes are not tested against real providers. Local runtime tests prove route/DNS selection and persistence, not provider availability. No real subscription was fetched; the live manager and root config were not restarted/rewritten for this change.
+| Coverage | Test | Local output |
+|---|---|---|
+| Field mapping, rejection cases and real kernel checks with the [advanced fixture](../manager/test/fixtures/subscriptions/advanced.json) | [clash-compatibility.test.mjs](../manager/test/unit/clash-compatibility.test.mjs) | `field-checks.json` |
+| HTTP routing, DNS, group isolation and persistence | [clash-live-engine.test.mjs](../manager/test/unit/clash-live-engine.test.mjs) | `live-engine.json` |
+| Group selection and responsive layout | [clash-groups-ui.mjs](../manager/test/e2e/clash-groups-ui.mjs) | `ui.json` and `groups-*.png` |
+
+Use the running kernel version in `live-engine.json` to identify the tested build. The version label in `field-checks.json` is static. These local checks do not exercise remote handshakes with real subscription providers.

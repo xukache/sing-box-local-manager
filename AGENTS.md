@@ -1,16 +1,18 @@
 # AGENTS.md
 
-Windows local manager (`Node.js ESM` + zero-build native web UI) wrapping `sing-box 1.14.0` for ordinary users (no admin, no TUN).
+Windows local manager (`Node.js ESM` + zero-build native web UI) wrapping sing-box for ordinary users (no admin, no TUN). See `release/versions.json` for the bundled kernel and Node.js versions.
 
 ## Context Pointers
 
-- **UI layout, tokens, 8 skins, icons, dialogs, subscription UX**: read `DESIGN.md` before editing `manager/public/*`.
+- **UI layout, tokens, skins, icons, dialogs, subscription UX**: read `DESIGN.md` before editing `manager/public/*`.
 - **Operations, startup, proxy recovery, port map, troubleshooting**: read `RUNBOOK.md`.
+- **Portable builds and releases**: see `release/README.md`, `release/build.mjs` and `.github/workflows/release.yml`. Manual runs only build and test. Pushing a new stable version tag can publish a public Release.
 - **Clash mapping boundaries**: inspect `docs/clash-compatibility-matrix.md` only when touching Clash import or legacy compatibility.
 
 ## Repository Layout & Module Boundaries
 
-- **Root**: core `sing-box` bundle (`sing-box.exe`, `libcronet.dll`, `config.json`, `cache.db`), user launchers (`start-manager.bat`, `recover-proxy.bat`), top-level docs (`AGENTS.md`, `DESIGN.md`, `RUNBOOK.md`).
+- **Root**: source launchers (`start-manager.bat`, `recover-proxy.bat`), `config.example.json` and project docs. Kernel binaries, `config.json` and `cache.db` are local files excluded from Git.
+- **`release/`**: portable launchers, version pins, build script and document templates. The ZIP includes `runtime/node.exe`. The separate `manager/runtime/` directory holds per-installation state and is excluded from the ZIP.
 - **`local/`** (gitignored): personal legacy backups, old import YAMLs, one-off tools (`clash2singbox`), and scratch artifacts.
 - **`docs/`**: technical reference (`clash-compatibility-matrix.md`); generated test evidence (`docs/evidence/`) is gitignored.
 - **`manager/`**: application package with layered source layout:
@@ -28,9 +30,9 @@ Windows local manager (`Node.js ESM` + zero-build native web UI) wrapping `sing-
 
 - **Live proxy protection**: `manager/runtime/instance.json` tracks a live background manager that may carry the user's active network. Keep automated tests isolated in temp directories with mocked `proxy` / `startup` adapters, and leave the user's running PID untouched unless explicitly asked to restart it.
 - **Legacy test compatibility**: Existing unit tests spin up clean temp roots without `manager/routing-policy.json`. Keep `PolicyStore.load()` defaulting to `enabled: false` when that file is absent.
-- **`sing-box 1.14.0` constraints**:
+- **sing-box 1.14.x constraints**:
   - Ordinary-user mode forbids `tun` inbounds (`src/core/config.mjs` rejects them).
-  - `sing-box 1.14.0` has no native `fallback` outbound type. Compile custom auto-managed groups (`urltest` and `fallback`) as `selector` outbounds and drive periodic checks + hot-switches via Clash API in `src/routing/scheduler.mjs`.
+  - Compile custom auto-managed groups (`urltest`, `fallback` and `sticky`) as `selector` outbounds and drive periodic checks and hot-switches via Clash API in `manager/src/routing/scheduler.mjs`. The pinned kernel has no native `fallback` outbound type.
   - Validate config-generation changes with real `sing-box.exe check -c <file>`.
 - **Windows shell & networking**:
   - PowerShell 5.1 ExecutionPolicy blocks `npm.ps1`; invoke `node` directly (`node --test --test-isolation=none test/unit/*.test.mjs` inside `manager/`).
