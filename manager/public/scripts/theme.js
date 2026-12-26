@@ -3,18 +3,20 @@
   const SKIN_KEY = 'sing-box-manager-skin';
   const FONT_KEY = 'sing-box-manager-font';
   const SKINS = [
-    { id: 'paper', name: '宣纸', en: 'Paper', note: '宋体标题 · 直角 · 纸感', swatches: ['#fcfaf5', '#24211c', '#a9432e'], font: "'Songti SC','Source Han Serif SC',SimSun,serif" },
-    { id: 'nord', name: '极夜', en: 'Nord', note: '冷灰蓝 · 浮动侧栏 · 柔角', swatches: ['#eef2f6', '#2e3440', '#4c7397'], font: "'Segoe UI Variable','Segoe UI',sans-serif" },
-    { id: 'solar', name: '纸草', en: 'Solarized', note: '暖米纸 · 青绿 · 等宽细节', swatches: ['#fdf6e3', '#10323a', '#1f7f76'], font: "'Segoe UI',sans-serif" },
-    { id: 'tokyo', name: '夜行', en: 'Tokyo Night', note: '深蓝夜 · 微光 · 大圆角', swatches: ['#1a1b26', '#7aa2f7', '#bb9af7'], font: "'Segoe UI Variable','Segoe UI',sans-serif" },
-    { id: 'catppuccin', name: '奶油', en: 'Catppuccin', note: '奶油底 · 紫调 · 圆润卡片', swatches: ['#eff1f5', '#8839ef', '#40a02b'], font: "'Segoe UI',sans-serif" },
-    { id: 'rose', name: '玫瑰灰', en: 'Rosé Pine', note: '雾玫瑰 · 衬线 · 编辑留白', swatches: ['#faf4ed', '#575279', '#907aa9'], font: "Georgia,'Songti SC',serif" },
-    { id: 'clay', name: '陶土', en: 'Clay', note: '暖陶土 · 无边框 · 宽留白', swatches: ['#f4eee6', '#a14c36', '#6f7f63'], font: "'Segoe UI','Microsoft YaHei UI',sans-serif" },
-    { id: 'classic', name: '经典', en: 'Classic', note: '原版绿 · 紧凑 · 系统无衬线', swatches: ['#ffffff', '#237858', '#f6f8f7'], font: "'Segoe UI','Microsoft YaHei UI',sans-serif" },
+    { id: 'newyear', name: '暖窗新岁', en: 'New Year', note: '治愈毛玻璃 · 同窗昼夜壁纸', swatches: ['#fbe9dc', '#c9523b', '#f2c572'], font: "'LXGW WenKai','Segoe UI','Microsoft YaHei UI',sans-serif" },
+    { id: 'paper', name: '宣纸', en: 'Paper', note: '宋体标题 · 直角 · 纸感', swatches: ['#fcfaf5', '#24211c', '#a9432e'], font: "'Songti SC','Source Han Serif SC','LXGW WenKai',SimSun,serif" },
+    { id: 'nord', name: '极夜', en: 'Nord', note: '冷灰蓝 · 浮动侧栏 · 柔角', swatches: ['#eef2f6', '#2e3440', '#4c7397'], font: "'LXGW WenKai','Segoe UI Variable','Segoe UI',sans-serif" },
+    { id: 'solar', name: '纸草', en: 'Solarized', note: '暖米纸 · 青绿 · 等宽细节', swatches: ['#fdf6e3', '#10323a', '#1f7f76'], font: "'LXGW WenKai','Segoe UI',sans-serif" },
+    { id: 'tokyo', name: '夜行', en: 'Tokyo Night', note: '深蓝夜 · 微光 · 大圆角', swatches: ['#1a1b26', '#7aa2f7', '#bb9af7'], font: "'LXGW WenKai','Segoe UI Variable','Segoe UI',sans-serif" },
+    { id: 'catppuccin', name: '奶油', en: 'Catppuccin', note: '奶油底 · 紫调 · 圆润卡片', swatches: ['#eff1f5', '#8839ef', '#40a02b'], font: "'LXGW WenKai','Segoe UI',sans-serif" },
+    { id: 'rose', name: '玫瑰灰', en: 'Rosé Pine', note: '雾玫瑰 · 衬线 · 编辑留白', swatches: ['#faf4ed', '#575279', '#907aa9'], font: "Georgia,'Songti SC','LXGW WenKai',serif" },
+    { id: 'clay', name: '陶土', en: 'Clay', note: '暖陶土 · 无边框 · 宽留白', swatches: ['#f4eee6', '#a14c36', '#6f7f63'], font: "'LXGW WenKai','Segoe UI','Microsoft YaHei UI',sans-serif" },
+    { id: 'classic', name: '经典', en: 'Classic', note: '原版绿 · 紧凑 · 霞鹜文楷', swatches: ['#ffffff', '#237858', '#f6f8f7'], font: "'LXGW WenKai','Segoe UI','Microsoft YaHei UI',sans-serif" },
   ];
   const ids = new Set(SKINS.map(skin => skin.id));
   const root = document.documentElement;
   const query = window.matchMedia('(prefers-color-scheme: dark)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch {} };
   const sanitizeFont = value => String(value ?? '').replace(/["'\\;{}<>]/g, '').trim().slice(0, 60);
@@ -22,6 +24,8 @@
   let preference = ['light', 'dark'].includes(read(THEME_KEY)) ? read(THEME_KEY) : 'system';
   let skin = ids.has(read(SKIN_KEY)) ? read(SKIN_KEY) : 'classic';
   let font = sanitizeFont(read(FONT_KEY));
+  let activeTransition = null;
+  let fallbackTimer = 0;
 
   const applyMode = () => {
     const mode = effective(preference);
@@ -33,7 +37,7 @@
   const applySkin = () => { root.dataset.skin = skin; };
   const applyFont = () => {
     if (font) {
-      const stack = `"${font}", "Microsoft YaHei UI", sans-serif`;
+      const stack = `"${font}", "LXGW WenKai", "Microsoft YaHei UI", sans-serif`;
       root.style.setProperty('--font-ui', stack);
       root.style.setProperty('--font-heading', stack);
     } else {
@@ -43,10 +47,67 @@
   };
   const notify = () => window.dispatchEvent(new CustomEvent('themechange'));
 
+  const resolveOrigin = source => {
+    if (source && typeof source.getBoundingClientRect === 'function') {
+      const rect = source.getBoundingClientRect();
+      if (rect.width > 0 || rect.height > 0) {
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+    }
+    if (source && typeof source.x === 'number' && typeof source.y === 'number') {
+      return { x: source.x, y: source.y };
+    }
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  };
+
+  const runTransition = (commit, source) => {
+    const canViewTransition = typeof document.startViewTransition === 'function' && document.visibilityState === 'visible';
+    if (!canViewTransition) {
+      clearTimeout(fallbackTimer);
+      root.classList.add('theme-switching');
+      commit();
+      fallbackTimer = window.setTimeout(() => { root.classList.remove('theme-switching'); }, reducedMotion.matches ? 180 : 360);
+      return;
+    }
+    if (activeTransition && typeof activeTransition.skipTransition === 'function') {
+      try { activeTransition.skipTransition(); } catch {}
+    }
+    const reduced = reducedMotion.matches;
+    root.dataset.themeTransition = reduced ? 'fade' : 'radial';
+    let transition;
+    try {
+      transition = document.startViewTransition(() => { commit(); });
+    } catch {
+      delete root.dataset.themeTransition;
+      commit();
+      return;
+    }
+    activeTransition = transition;
+    if (!reduced) {
+      const { x, y } = resolveOrigin(source);
+      const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      transition.ready.then(() => {
+        if (activeTransition !== transition) return;
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+          { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+        );
+      }).catch(() => {});
+    }
+    transition.finished.finally(() => {
+      if (activeTransition === transition) {
+        activeTransition = null;
+        delete root.dataset.themeTransition;
+      }
+    });
+  };
+
   applyMode();
   applySkin();
   applyFont();
-  query.addEventListener('change', () => { if (preference === 'system') { applyMode(); notify(); } });
+  query.addEventListener('change', () => {
+    if (preference === 'system') runTransition(() => { applyMode(); notify(); });
+  });
 
   window.managerTheme = {
     skins: SKINS,
@@ -55,22 +116,24 @@
     get skin() { return skin; },
     get font() { return font; },
     fontOf(id) { return SKINS.find(item => item.id === id)?.font ?? ''; },
-    set(next) {
+    set(next, source) {
+      const prevEffective = effective(preference);
       preference = ['light', 'dark'].includes(next) ? next : 'system';
       write(THEME_KEY, preference === 'system' ? null : preference);
-      applyMode(); notify();
+      if (effective(preference) === prevEffective) { applyMode(); notify(); return; }
+      runTransition(() => { applyMode(); notify(); }, source);
     },
-    setSkin(next) {
-      if (!ids.has(next)) return;
+    setSkin(next, source) {
+      if (!ids.has(next) || next === skin) return;
       skin = next;
       write(SKIN_KEY, skin === 'classic' ? null : skin);
-      applySkin(); notify();
+      runTransition(() => { applySkin(); notify(); }, source);
     },
     setFont(next) {
       font = sanitizeFont(next);
       write(FONT_KEY, font || null);
       applyFont(); notify();
     },
-    toggle() { this.set(effective(this.preference) === 'dark' ? 'light' : 'dark'); },
+    toggle(source) { this.set(effective(this.preference) === 'dark' ? 'light' : 'dark', source); },
   };
 })();

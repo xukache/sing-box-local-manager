@@ -370,22 +370,107 @@
   const skinById = Object.fromEntries(skins.map(skin => [skin.id, skin]));
   const skinGrid = $('skin-grid');
   const fontInput = $('font-input');
-  const fontOptions = $('font-options');
+  const fontCombobox = $('font-combobox');
+  const fontMenu = $('font-menu');
+  const fontToggle = $('font-picker-toggle');
   const fontStatus = $('font-status');
   const checkMark = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>';
-  const commonFonts = ['Segoe UI', 'Segoe UI Variable', 'Microsoft YaHei UI', '微软雅黑', 'SimSun', '宋体', 'SimHei', '黑体', 'KaiTi', '楷体', 'FangSong', '仿宋', 'DengXian', '等线', 'Georgia', 'Times New Roman', 'Arial', 'Consolas', 'Cascadia Mono', 'Cascadia Code', 'Courier New', 'Trebuchet MS', 'Verdana', 'Tahoma'];
+  const commonFonts = ['LXGW WenKai', 'Segoe UI', 'Segoe UI Variable', 'Microsoft YaHei UI', '微软雅黑', 'SimSun', '宋体', 'SimHei', '黑体', 'KaiTi', '楷体', 'FangSong', '仿宋', 'DengXian', '等线', 'Georgia', 'Times New Roman', 'Arial', 'Consolas', 'Cascadia Mono', 'Cascadia Code', 'Courier New', 'Trebuchet MS', 'Verdana', 'Tahoma'];
+  const fontList = [];
   const seenFonts = new Set();
+  let fontMenuOpen = false;
+  let fontMenuHideTimer = 0;
+  let fontActiveIndex = -1;
+  let filteredFonts = [];
   function renderFontOptions(list) {
-    const options = [];
     for (const family of list) {
       const name = String(family ?? '').trim();
       if (!name || seenFonts.has(name)) continue;
       seenFonts.add(name);
-      const option = document.createElement('option');
-      option.value = name;
-      options.push(option);
+      fontList.push(name);
     }
-    fontOptions.append(...options);
+    if (fontMenuOpen) updateFontMenu();
+  }
+  function updateFontMenu(showAll = false) {
+    const raw = fontInput.value.trim();
+    const q = showAll ? '' : raw.toLowerCase();
+    const activeFont = theme.font;
+    const pool = activeFont && !seenFonts.has(activeFont) ? [activeFont, ...fontList] : fontList;
+    filteredFonts = q ? pool.filter(name => name.toLowerCase().includes(q)) : [...pool];
+    if (fontActiveIndex >= filteredFonts.length) fontActiveIndex = filteredFonts.length ? 0 : -1;
+    const items = [];
+    if (!filteredFonts.length && raw) {
+      const empty = element('div', 'font-menu-empty', `按回车直接应用自定义字体「${raw}」`);
+      items.push(empty);
+    } else {
+      filteredFonts.forEach((family, idx) => {
+        const option = element('button', 'font-option');
+        option.type = 'button';
+        option.role = 'option';
+        option.id = `font-opt-${idx}`;
+        option.dataset.font = family;
+        const selected = family.toLowerCase() === activeFont.toLowerCase();
+        option.setAttribute('aria-selected', String(selected));
+        if (idx === fontActiveIndex) option.classList.add('highlighted');
+        const label = element('span', 'font-option-name', family);
+        label.style.fontFamily = `"${family}", var(--font-ui)`;
+        const preview = element('span', 'font-option-preview', 'Aa 永');
+        preview.style.fontFamily = `"${family}", var(--font-ui)`;
+        const mark = element('span', 'font-option-check');
+        if (selected) mark.innerHTML = checkMark;
+        option.append(label, preview, mark);
+        option.addEventListener('mousedown', event => event.preventDefault());
+        option.addEventListener('click', () => {
+          fontInput.value = family;
+          applyFont();
+          closeFontMenu();
+          fontInput.focus();
+        });
+        items.push(option);
+      });
+    }
+    fontMenu.replaceChildren(...items);
+  }
+  function openFontMenu(showAll = false) {
+    clearTimeout(fontMenuHideTimer);
+    fontMenuOpen = true;
+    const activeIdx = fontList.findIndex(name => name.toLowerCase() === theme.font.toLowerCase());
+    fontActiveIndex = activeIdx >= 0 ? activeIdx : 0;
+    updateFontMenu(showAll);
+    fontMenu.hidden = false;
+    fontCombobox.classList.add('open');
+    fontInput.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+      if (!fontMenuOpen) return;
+      fontMenu.classList.add('open');
+      const current = fontMenu.querySelector('[aria-selected="true"]') ?? fontMenu.querySelector('.highlighted');
+      if (current) current.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  function closeFontMenu(immediate = false) {
+    if (!fontMenuOpen && fontMenu.hidden) return;
+    fontMenuOpen = false;
+    fontActiveIndex = -1;
+    fontCombobox.classList.remove('open');
+    fontMenu.classList.remove('open');
+    fontInput.setAttribute('aria-expanded', 'false');
+    fontInput.removeAttribute('aria-activedescendant');
+    clearTimeout(fontMenuHideTimer);
+    if (immediate) { fontMenu.hidden = true; return; }
+    const finish = () => { if (!fontMenuOpen) fontMenu.hidden = true; };
+    fontMenu.addEventListener('transitionend', event => { if (event.propertyName === 'opacity') finish(); }, { once: true });
+    fontMenuHideTimer = window.setTimeout(finish, 200);
+  }
+  function setFontHighlight(nextIdx) {
+    if (!filteredFonts.length) return;
+    fontActiveIndex = (nextIdx + filteredFonts.length) % filteredFonts.length;
+    const opts = fontMenu.querySelectorAll('.font-option');
+    opts.forEach((opt, i) => opt.classList.toggle('highlighted', i === fontActiveIndex));
+    const active = opts[fontActiveIndex];
+    if (active) {
+      fontInput.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    }
   }
   renderFontOptions(commonFonts);
   for (const skin of skins) {
@@ -406,9 +491,10 @@
     const check = element('span', 'skin-card-check');
     check.innerHTML = checkMark;
     card.append(swatches, name, sample, element('span', 'skin-card-meta', skin.note), check);
-    card.addEventListener('click', () => theme.setSkin(skin.id));
+    card.addEventListener('click', () => theme.setSkin(skin.id, card));
     skinGrid.append(card);
   }
+  let lastRenderedMode = theme.effective;
   function renderTheme() {
     const preference = theme.preference;
     const effective = theme.effective;
@@ -422,30 +508,72 @@
     $('theme-quick').title = `切换到${next}模式`;
     $('theme-quick').setAttribute('aria-label', `切换到${next}模式`);
     $('theme-quick-path').setAttribute('d', effective === 'dark' ? sunPath : moonPath);
+    if (effective !== lastRenderedMode) {
+      lastRenderedMode = effective;
+      const quick = $('theme-quick');
+      quick.classList.remove('theme-icon-swap');
+      void quick.offsetWidth;
+      quick.classList.add('theme-icon-swap');
+    }
     if (document.activeElement !== fontInput) fontInput.value = theme.font;
-    fontStatus.textContent = theme.font ? `当前使用「${theme.font}」。系统未安装时会回退到微软雅黑。` : '输入字体名后按回车应用。读取本机字体需要浏览器授权。';
+    fontStatus.textContent = theme.font ? `当前使用「${theme.font}」。系统未安装时会回退到内置 LXGW WenKai。` : '当前默认使用内置「LXGW WenKai」（离线可用）。也可挑选或输入任意系统字体。';
   }
+  $('theme-quick').addEventListener('animationend', () => $('theme-quick').classList.remove('theme-icon-swap'));
   const appearanceDialog = $('appearance-dialog');
   const openAppearance = () => { renderTheme(); if (!appearanceDialog.open) appearanceDialog.showModal(); };
   function applyFont() {
     theme.setFont(fontInput.value);
     renderTheme();
   }
-  for (const button of document.querySelectorAll('button[data-mode-pref]')) button.addEventListener('click', () => theme.set(button.dataset.modePref));
-  $('theme-quick').addEventListener('click', () => theme.toggle());
+  for (const button of document.querySelectorAll('button[data-mode-pref]')) button.addEventListener('click', () => theme.set(button.dataset.modePref, button));
+  $('theme-quick').addEventListener('click', event => theme.toggle(event.currentTarget));
   $('appearance-quick').addEventListener('click', openAppearance);
   $('open-appearance').addEventListener('click', openAppearance);
   $('close-appearance').addEventListener('click', () => appearanceDialog.close());
   $('close-appearance-done').addEventListener('click', () => appearanceDialog.close());
+  appearanceDialog.addEventListener('close', () => closeFontMenu(true));
   appearanceDialog.addEventListener('click', event => {
+    if (fontMenuOpen && !fontCombobox.contains(event.target)) closeFontMenu();
     if (event.target !== appearanceDialog) return;
     const rect = appearanceDialog.getBoundingClientRect();
     const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
     if (outside) appearanceDialog.close();
   });
+  fontToggle.addEventListener('mousedown', event => event.preventDefault());
+  fontToggle.addEventListener('click', () => {
+    if (fontMenuOpen) closeFontMenu();
+    else { fontInput.focus(); openFontMenu(true); }
+  });
+  fontInput.addEventListener('focus', () => { if (!fontMenuOpen) openFontMenu(true); });
+  fontInput.addEventListener('blur', () => { if (fontMenuOpen) closeFontMenu(); });
+  fontInput.addEventListener('input', () => {
+    if (!fontMenuOpen) openFontMenu(false);
+    else { fontActiveIndex = 0; updateFontMenu(false); }
+  });
   fontInput.addEventListener('change', applyFont);
-  fontInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); applyFont(); } });
-  $('font-reset').addEventListener('click', () => { fontInput.value = ''; applyFont(); });
+  fontInput.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!fontMenuOpen) openFontMenu(true);
+      else setFontHighlight(fontActiveIndex + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!fontMenuOpen) openFontMenu(true);
+      else setFontHighlight(fontActiveIndex - 1);
+    } else if (event.key === 'Escape' && fontMenuOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeFontMenu();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (fontMenuOpen && fontActiveIndex >= 0 && filteredFonts[fontActiveIndex]) {
+        fontInput.value = filteredFonts[fontActiveIndex];
+      }
+      applyFont();
+      closeFontMenu();
+    }
+  });
+  $('font-reset').addEventListener('click', () => { fontInput.value = ''; applyFont(); closeFontMenu(); });
   $('font-detect').addEventListener('click', async () => {
     if (typeof window.queryLocalFonts !== 'function') {
       fontStatus.textContent = '当前浏览器不支持读取字体列表，可以直接输入字体名称。';
@@ -456,7 +584,8 @@
       const fonts = await window.queryLocalFonts();
       const families = [...new Set(fonts.map(font => font.family))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
       renderFontOptions(families);
-      fontStatus.textContent = `已读取 ${families.length} 个字体族，在输入框中输入名称即可筛选。`;
+      fontStatus.textContent = `已读取 ${families.length} 个字体族，可在下拉列表中挑选或输入筛选。`;
+      openFontMenu(true);
     } catch {
       fontStatus.textContent = '未获得字体访问权限。可直接输入字体名称，例如 微软雅黑。';
     }

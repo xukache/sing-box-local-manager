@@ -9,7 +9,7 @@ export class WindowsNotifier {
     this.platform = options.platform ?? process.platform;
   }
   async send(title, message) {
-    const cleanTitle = String(title ?? 'sing-box 管理器').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+    const cleanTitle = String(title ?? '飞羽').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
     const cleanMessage = String(message ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 400);
     if (!cleanMessage) return { ok: false, skipped: true };
     if (this.platform !== 'win32') return { ok: false, skipped: true, reason: 'non-windows' };

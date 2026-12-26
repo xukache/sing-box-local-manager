@@ -1,6 +1,6 @@
-# sing-box 本地管理器 设计规范
+# 飞羽（sing-box 本地管理器）设计规范
 
-更新：2026-11-18
+更新：2026-12-25
 
 ## 方向
 
@@ -8,7 +8,7 @@
 
 ## 品牌资产（不动）
 
-- `sing-box` 名称与地球标志；标志底座跟随主操作色 `--green`，图标本身保持白色/深色前景 `--on-green`。（用户确认）
+- **飞羽**品牌名（底层内核 `sing-box`）与翡翠森绿极简几何雨燕圆角图标（`manager/public/assets/logo.png`、`favicon-32.png`、`favicon.ico`，分别由 `/logo.png`、`/favicon-32.png`、`/favicon.ico` 静态白名单提供）；图标自带透明圆角形态，在全部 9 套皮肤与深浅模式下保持完整比例、不叠加边框或裁剪。（用户确认：2026-12-25 替换原地球标志并更名为「飞羽」）
 - 经典皮肤沿用原版绿色体系，作为默认外观。（用户确认）
 
 ## 语义角色
@@ -21,15 +21,15 @@
 - `--line`、`--line-soft`、`--line-strong`、`--control-line`：分组分隔、列表行分隔、强调边界、输入与单选边界。分隔线只承担结构，不承担状态。
 - `--green`、`--green-strong`、`--green-hover`、`--on-green`：主操作、当前项文字、主按钮悬停与按钮前景。主操作色不用于大面积装饰。
 - `--ok`、`--red`、`--orange`、`--amber`、`--amber-bg`、`--err-bg`、`--err-line`、`--err-text`：成功、错误、失败延迟、警告与对应底色。颜色必须与文字标签同时出现。
-- `--font-ui`、`--font-heading`、`--font-mono`：界面、标题、日志与数字。用户设置字体时同时覆盖界面与标题，等宽字体不动。
+- `--font-ui`、`--font-heading`、`--font-mono`：界面、标题、日志与数字。默认界面字体为内置开源 `LXGW WenKai`（优先匹配本机安装版，否则自动加载随仓库打包的离线 `/assets/fonts/LXGWWenKaiLite-Regular.woff2`，SIL OFL 1.1），用户自定义字体时同时覆盖界面与标题，等宽字体不动。
 - 形状：`--radius`、`--radius-sm`、`--radius-lg` 与控件派生值 `--control-radius`、`--control-radius-sm`；导航、按钮、分段控件不用胶囊形，`--radius-pill` 只用于开关轨道。
 - 空间：`--nav-w`、`--content-max`、`--page-pad-x`、`--page-pad-y`、`--row-min`。内容列居中并保留两侧留白，不把主区拉满。
 - 阴影：`--shadow-dialog`、`--shadow-menu`、`--shadow-toast`、`--shadow-indicator`；仅用于浮层、菜单、提示与分段滑块。
-- 动效：沿用 0.15–0.2 秒的 ease-out 过渡；系统启用减少动态效果时关闭动画与过渡。
+- 动效：全站沿用 `cubic-bezier(0.22, 1, 0.36, 1)` 指数减速曲线、原生 View Transitions 径向光幕切换（亮暗与皮肤切换）及 9 套皮肤各自贴合材质的克制微动效（宣纸印章落墨、极夜冰面滑行、纸草 130ms 精密刻度、夜行蓝紫冷电斜掠、奶油轻弹浮卡、玫瑰灰 280ms 下划线描边、陶土柔泥浮卡、经典 160ms 原生干脆、暖窗新岁暖阳斜掠）。系统启用减少动态效果时剥离位移/缩放/旋转/呼吸动画，保留 140–160ms 原位透明度与色彩过渡。
 
 ## 主题与皮肤
 
-- 8 套皮肤：`classic`（默认）、`paper`、`nord`、`solar`、`tokyo`、`catppuccin`、`rose`、`clay`；每套都定义浅色与深色两版 token。（Agent 推断：按 `manager/public/scripts/theme.js` 现有实现整理）
+- 9 套皮肤：`classic`（默认）、`newyear`（暖窗新岁 · 陶土无边框毛玻璃 + 同窗昼夜治愈壁纸 `/assets/cozy-ny-{light,dark}-1536.webp`）、`paper`、`nord`、`solar`、`tokyo`、`catppuccin`、`rose`、`clay`；每套都定义浅色与深色两版 token。（用户确认：2026-12-25 新增「暖窗新岁」元旦治愈皮肤，采用陶土圆角毛玻璃卡片、同窗昼夜插画壁纸与克制微动效）
 - 明暗偏好为 `system`（默认，跟随系统）、`light`、`dark`；皮肤与字体也保存在浏览器本地，不写入服务端配置。（用户确认：需要亮暗切换；默认跟随系统与侧栏快捷切换为采用方案）
 - 主题在页面渲染前由 `manager/public/scripts/theme.js` 同步应用，避免首屏闪烁；服务端 CSP 禁止内联脚本，新增脚本必须作为独立文件注册到静态白名单。（Agent 推断）
 

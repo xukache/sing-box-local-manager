@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="manager-token" content="__MANAGER_TOKEN__">
   <meta name="color-scheme" content="light dark">
-  <title>sing-box 管理器</title>
+  <title>飞羽</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/logo.png">
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/icons.js" defer></script>
@@ -17,7 +20,7 @@
 <body>
 <div class="app">
   <aside class="sidebar">
-    <div class="brand"><span class="brand-icon"><i data-icon="globe"></i></span><span>sing-box</span></div>
+    <div class="brand"><span class="brand-icon"><img class="brand-logo" src="/logo.png" alt="" width="38" height="38"></span><span>飞羽</span></div>
     <nav aria-label="主导航">
       <button class="nav-item active" data-view="overview" title="总览"><i data-icon="grid"></i><span>总览</span></button>
       <button class="nav-item" data-view="routing" title="路由"><i data-icon="route"></i><span>路由</span></button>
@@ -228,5 +231,5 @@
     </footer>
   </form>
 </dialog>
-<dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title"><form method="dialog"><header class="dialog-heading appearance-head"><h2 id="appearance-title">外观</h2><div class="segments appearance-mode" id="appearance-mode" data-pref="system" role="group" aria-label="明暗模式"><span class="segment-indicator"></span><button type="button" data-mode-pref="system" aria-pressed="true">跟随系统</button><button type="button" data-mode-pref="light" aria-pressed="false">浅色</button><button type="button" data-mode-pref="dark" aria-pressed="false">深色</button></div><button class="icon-button" type="button" id="close-appearance" title="关闭" aria-label="关闭外观"><i data-icon="close"></i></button></header><div class="appearance-body"><section class="appearance-block"><div class="appearance-block-head"><h3>字体</h3><p>可输入系统内任意字体名称</p></div><div class="font-row"><input id="font-input" list="font-options" placeholder="跟随主题字体，或输入任意系统字体" autocomplete="off" spellcheck="false" aria-label="界面字体"><datalist id="font-options"></datalist><button class="secondary-button" type="button" id="font-detect"><i data-icon="search"></i><span>读取本机字体</span></button><button class="secondary-button" type="button" id="font-reset"><i data-icon="refresh"></i><span>跟随主题</span></button></div><p class="font-hint" id="font-status">输入字体名后按回车应用。读取本机字体需要浏览器授权。</p></section><section class="appearance-block"><div class="appearance-block-head"><h3>主题</h3><p>每套都带浅色与深色</p></div><div class="skin-grid" id="skin-grid" role="group" aria-label="主题风格"></div></section></div><footer class="appearance-footer"><p>设置只保存在当前浏览器</p><button class="primary-button" type="button" id="close-appearance-done"><span>完成</span></button></footer></form></dialog>
+<dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title"><form method="dialog"><header class="dialog-heading appearance-head"><h2 id="appearance-title">外观</h2><div class="segments appearance-mode" id="appearance-mode" data-pref="system" role="group" aria-label="明暗模式"><span class="segment-indicator"></span><button type="button" data-mode-pref="system" aria-pressed="true">跟随系统</button><button type="button" data-mode-pref="light" aria-pressed="false">浅色</button><button type="button" data-mode-pref="dark" aria-pressed="false">深色</button></div><button class="icon-button" type="button" id="close-appearance" title="关闭" aria-label="关闭外观"><i data-icon="close"></i></button></header><div class="appearance-body"><section class="appearance-block"><div class="appearance-block-head"><h3>字体</h3><p>可输入系统内任意字体名称</p></div><div class="font-row"><div class="font-combobox" id="font-combobox"><input id="font-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="font-menu" placeholder="跟随主题字体，或输入任意系统字体" autocomplete="off" spellcheck="false" aria-label="界面字体"><button class="font-picker-toggle" id="font-picker-toggle" type="button" tabindex="-1" aria-label="展开字体列表" title="展开字体列表"><i data-icon="arrowDown"></i></button><div class="font-menu" id="font-menu" role="listbox" aria-label="可用字体" hidden></div></div><button class="secondary-button" type="button" id="font-detect"><i data-icon="search"></i><span>读取本机字体</span></button><button class="secondary-button" type="button" id="font-reset"><i data-icon="refresh"></i><span>跟随主题</span></button></div><p class="font-hint" id="font-status">输入字体名后按回车应用。读取本机字体需要浏览器授权。</p></section><section class="appearance-block"><div class="appearance-block-head"><h3>主题</h3><p>每套都带浅色与深色</p></div><div class="skin-grid" id="skin-grid" role="group" aria-label="主题风格"></div></section></div><footer class="appearance-footer"><p>设置只保存在当前浏览器</p><button class="primary-button" type="button" id="close-appearance-done"><span>完成</span></button></footer></form></dialog>
 </body></html>

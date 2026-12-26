@@ -16,6 +16,12 @@ const files = new Map([
   ['/theme.js', ['scripts/theme.js', 'text/javascript; charset=utf-8']],
   ['/routing.js', ['scripts/routing.js', 'text/javascript; charset=utf-8']],
   ['/groups.js', ['scripts/groups.js', 'text/javascript; charset=utf-8']],
+  ['/logo.png', ['assets/logo.png', 'image/png']],
+  ['/favicon-32.png', ['assets/favicon-32.png', 'image/png']],
+  ['/favicon.ico', ['assets/favicon.ico', 'image/x-icon']],
+  ['/assets/cozy-ny-light-1536.webp', ['assets/cozy-ny-light-1536.webp', 'image/webp']],
+  ['/assets/cozy-ny-dark-1536.webp', ['assets/cozy-ny-dark-1536.webp', 'image/webp']],
+  ['/assets/fonts/LXGWWenKaiLite-Regular.woff2', ['assets/fonts/LXGWWenKaiLite-Regular.woff2', 'font/woff2']],
 ]);
 
 async function bodyOf(request, limit = 8192) {
@@ -51,6 +57,7 @@ export function makeServer(controller, options = {}) {
         const [name, contentType] = files.get(url.pathname);
         let content = await readFile(path.join(publicDirectory, name));
         if (name === 'index.html') content = content.toString('utf8').replace('__MANAGER_TOKEN__', token);
+        if (url.pathname.startsWith('/assets/fonts/')) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         response.writeHead(200, { 'Content-Type': contentType }); response.end(content); return;
       }
       if (!url.pathname.startsWith('/api/')) return send(404, { error: '页面不存在。' });
