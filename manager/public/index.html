@@ -183,6 +183,7 @@
       <label class="dialog-field">切换策略
         <select id="group-strategy">
           <option value="urltest">自动优选（定时测延迟选最快）</option>
+          <option value="sticky">固定优先 · 智能故障转移</option>
           <option value="fallback">故障转移（按顺序优先，挂了切下一个）</option>
           <option value="selector">手动选择（固定选用指定节点或子组）</option>
         </select>
@@ -200,6 +201,7 @@
         <input id="group-exclude" maxlength="300" autocomplete="off" spellcheck="false" placeholder="例如 香港|0\.1x|不推荐">
       </label>
     </div>
+    <p class="dialog-copy" id="sticky-help" hidden>每 30 秒检查当前节点与 ChatGPT 连通性，连续失败 3 次才切换。优先同地区，其次组内择优。切换后保护 10 分钟，故障节点隔离 15 分钟，恢复后不自动切回。</p>
     <div class="group-form-grid group-form-triple" id="group-probe-fields">
       <label class="dialog-field">巡检间隔（分钟）
         <input id="group-interval" type="number" min="1" max="1440" value="30">

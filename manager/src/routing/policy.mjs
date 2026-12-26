@@ -15,7 +15,7 @@ export const DEFAULT_BANDWIDTH_BYTES = 1572864; // 1.5 MB
 const INFO_NODE_PATTERN = /(?:剩余流量|距离下次|套餐到期|最新官网|官网|发送邮件|注意[:：]|不推荐|流量重置|过期时间|到期时间|重置剩余|群组|频道|客服|通知|tg群|失联|防失联|续费)/i;
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const RULE_TYPES = new Set(['domain_suffix', 'domain', 'domain_keyword', 'ip_cidr']);
-const STRATEGIES = new Set(['urltest', 'fallback', 'selector']);
+const STRATEGIES = new Set(['urltest', 'fallback', 'selector', 'sticky']);
 
 export function isInfoNode(name) {
   return INFO_NODE_PATTERN.test(String(name ?? ''));

@@ -9,6 +9,7 @@ import { SubscriptionStore, conflict } from '../subscriptions/store.mjs';
 import { Subscriptions } from '../subscriptions/service.mjs';
 import { downloadSubscription } from '../subscriptions/fetch.mjs';
 import { isolateCache, seedSubscriptionCache } from '../subscriptions/config.mjs';
+import { beginRestart, clearOldRestarts, finishRestart, readRestart, recoverRestart } from '../platform/proxy-restart.mjs';
 import { WindowsProxy } from '../platform/proxy.mjs';
 import { executeFile, tailFile } from './processes.mjs';
 import { loadBrowserBypass, normalizeBypassDomains } from '../platform/bypass.mjs';
@@ -50,6 +51,8 @@ export class Controller {
     this.runtimePath = path.join(this.runtimeDirectory, 'config.json');
     this.preferencesPath = path.join(this.root, 'manager', 'preferences.json');
     this.proxy = options.proxy ?? new WindowsProxy(this.runtimeDirectory);
+    this.restartTicket = null;
+    this.guard = options.guard;
     this.startup = options.startup ?? new WindowsStartup(this.root);
     this.bypassPath = path.join(this.root, 'manager', 'browser-bypass.json');
     this.execute = options.execute ?? executeFile;
@@ -92,6 +95,20 @@ export class Controller {
       getSpeedtestPort: () => (this.phase === 'running' ? this.speedtestPort : 0),
       clash: (route, method, body) => this.clash(route, method, body),
       measureDownload: options.measureDownload,
+      exclusive: action => this.exclusive(action),
+      recentAiErrors: () => this.logs.some(entry => entry.level === 'ERROR'
+        && Date.parse(entry.time) > Date.now() - 30_000 && /\b(chatgpt|openai)\.com\b/i.test(entry.message)),
+      persistSticky: async (group, key) => {
+        const previous = group.selected;
+        group.selected = key;
+        try {
+          await this.policyStore.save(this.policy, this.store.data.items.map(item => item.id));
+          this.refreshedAt = 0;
+        } catch (error) {
+          group.selected = previous;
+          throw error;
+        }
+      },
       onNodeDelay: (tag, delayMs, error) => {
         if (this.phase === 'running') this.measurements.set(tag, { delay: delayMs, error });
       },
@@ -107,7 +124,7 @@ export class Controller {
       },
     });
   }
-  async init() {
+  async init(restartId) {
     await this.prepareLogFile();
     this.config = await discover(this.root);
     this.redact = createRedactor(this.config.source);
@@ -130,12 +147,23 @@ export class Controller {
     this.redact = createRedactor({ old: this.base.source, current: this.config.source }, this.store.data.items.map(item => item.sourceUrl).filter(Boolean));
     const bypass = await loadBrowserBypass(this.root);
     this.bypassDomains = bypass ? bypass.split(';') : [];
+    if (restartId) {
+      this.restartTicket = await readRestart(this.runtimeDirectory, restartId);
+      if (!this.restartTicket) {
+        await finishRestart(this.runtimeDirectory, restartId);
+        throw new Error('代理交接已过期，未重新接管系统代理。');
+      }
+    } else {
+      await clearOldRestarts(this.runtimeDirectory);
+    }
     this.startupState = await this.startup.status();
-    try {
-      const result = await this.proxy.restore();
-      if (result.restored) this.log('INFO', '已恢复上次运行遗留的系统代理设置。');
-      if (result.conflict) this.log('WARN', '系统代理已被其他软件修改，保留当前设置。');
-    } catch (error) { this.lastError = this.redact(error.message); this.log('ERROR', this.lastError); }
+    if (!this.restartTicket) {
+      try {
+        const result = await this.proxy.restore();
+        if (result.restored) this.log('INFO', '已恢复上次运行遗留的系统代理设置。');
+        if (result.conflict) this.log('WARN', '系统代理已被其他软件修改，保留当前设置。');
+      } catch (error) { this.lastError = this.redact(error.message); this.log('ERROR', this.lastError); }
+    }
     const interrupted = await readJson(this.switchJournal, null);
     if (interrupted) {
       this.log('WARN', '检测到中断的订阅切换，已按持久化选用记录恢复配置；代理等待启动。');
@@ -368,6 +396,7 @@ export class Controller {
     if (this.child) throw new Error('上一次代理进程尚未退出，请先停止代理。');
     this.phase = 'starting'; this.lastError = ''; this.proxyWarning = ''; this.apiAvailable = false;
     try {
+      this.checkRestartDeadline();
       this.config = await this.activeConfig(subscriptionId);
       this.preferences.selection = this.effectiveSelection(subscriptionId, this.config);
       this.redact = createRedactor({ old: this.base.source, current: this.config.source }, this.store.data.items.map(item => item.sourceUrl).filter(Boolean));
@@ -384,7 +413,8 @@ export class Controller {
       for (const port of ports) {
         if (await this.probe(port)) throw new Error(`端口 ${port} 已被占用，请先退出命令行中运行的 sing-box 或其他占用程序。`);
       }
-      await this.proxy.restore();
+      if (!this.restartTicket) await this.proxy.restore();
+      else this.checkRestartDeadline();
       const isFreeLocalPort = async port => !(await this.probe(port)) && (this.probe !== portOpen || await portBindable(port));
       let subscriptionPort = 0;
       for (let port = this.config.metadata.httpPort + 1; port <= Math.min(65535, this.config.metadata.httpPort + 40) && !subscriptionPort; port++) {
@@ -414,11 +444,13 @@ export class Controller {
       }
       this.speedtestPort = speedtestPort;
       await writeJson(this.runtimePath, runtimeConfig(this.config.source, this.root, this.secret, { subscriptionPort, speedtestPort }));
+      this.checkRestartDeadline();
       this.log('INFO', '正在检查配置并启动 sing-box。');
       try {
         const result = await this.execute(this.config.executable, ['check', '-c', this.runtimePath], { cwd: this.root, windowsHide: true, timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
         if (result.stderr?.trim()) this.log('WARN', result.stderr.trim());
       } catch (error) { throw new Error(`配置检查失败：${this.redact(error.stderr || error.stdout || error.message)}`); }
+      this.checkRestartDeadline();
       this.runtimeInfo = { proxies: {}, mode: this.preferences.mode };
       this.measurements.clear();
       const outputPath = path.join(this.runtimeDirectory, 'sing-box.log');
@@ -455,7 +487,7 @@ export class Controller {
           await rm(this.runtimePath, { force: true });
         }, true).catch(error => { this.log('ERROR', `退出清理失败：${error.message}`); });
       });
-      const deadline = Date.now() + this.readyTimeout;
+      const deadline = Math.min(Date.now() + this.readyTimeout, this.restartTicket?.deadline ?? Infinity);
       let ready = false;
       while (Date.now() < deadline) {
         if (this.spawnError) throw this.spawnError;
@@ -468,6 +500,7 @@ export class Controller {
         } catch {}
         await delay(200);
       }
+      this.checkRestartDeadline();
       if (!ready) throw new Error('启动超过 90 秒仍未就绪，请查看日志中的规则下载或端口错误。');
       await this.clash('/configs', 'PATCH', { mode: this.preferences.mode });
       if (this.policy?.enabled) {
@@ -492,7 +525,10 @@ export class Controller {
           }
         }
       }
-      if (this.preferences.systemProxy) await this.enableSystemProxy();
+      if (child.exitCode !== null || child.signalCode !== null || this.spawnError) throw new Error('内核在就绪确认前退出。');
+      if (this.restartTicket) await this.completeRestart();
+      else if (this.preferences.systemProxy) await this.enableSystemProxy();
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error('内核在系统代理确认时退出。');
       this.startedAt = Date.now(); this.phase = 'running'; this.apiAvailable = true; this.runningSubscriptionId = subscriptionId;
       this.refreshedAt = 0; await this.refresh(true);
       if (this.policy?.enabled) this.scheduler.start();
@@ -519,7 +555,72 @@ export class Controller {
       return false;
     }
   }
-  async stopInternal() {
+  checkRestartDeadline() {
+    if (this.restartTicket && Date.now() >= this.restartTicket.deadline) {
+      throw new Error('重启超过 15 秒，已触发系统代理恢复保护。');
+    }
+  }
+
+  async completeRestart() {
+    const ticket = this.restartTicket;
+    this.checkRestartDeadline();
+    const owned = await this.proxy.ownsPort(ticket.port);
+    this.checkRestartDeadline();
+    if (!owned || !this.preferences.systemProxy || this.config.metadata.httpPort !== ticket.port) {
+      const result = await this.restoreAfterStop();
+      if (!owned || result?.conflict) {
+        this.proxyWarning = '交接期间系统代理已变化，保留外部设置。';
+        this.log('WARN', this.proxyWarning);
+      } else if (this.preferences.systemProxy) await this.enableSystemProxy();
+      return;
+    }
+    if (!await finishRestart(this.runtimeDirectory, ticket.id)) {
+      throw new Error('重启交接已过期，系统代理恢复保护已触发。');
+    }
+    this.restartTicket = null;
+    this.log('INFO', '已确认本地代理端口就绪，沿用原系统代理设置。');
+  }
+
+  async restoreAfterStop() {
+    const ticket = this.restartTicket;
+    this.restartTicket = null;
+    if (ticket) {
+      const result = await recoverRestart(this.runtimeDirectory, ticket.id, this.proxy);
+      if (result) return result;
+    }
+    return this.proxy.restore();
+  }
+
+  async stopForRestart() {
+    const port = this.config.metadata.httpPort;
+    if (this.phase === 'running' && this.preferences.systemProxy && this.proxy.ownsPort) {
+      if (!await this.proxy.ownsPort(port)) {
+        throw conflict('当前系统代理不属于本管理器，已保留现有连接。请先确认系统代理设置。');
+      }
+      this.restartTicket = await beginRestart(this.runtimeDirectory, port, this.guard);
+    }
+    try {
+      await this.stopInternal(Boolean(this.restartTicket));
+      this.checkRestartDeadline();
+      return this.restartTicket?.id;
+    } catch (error) {
+      if (this.restartTicket) await this.restoreAfterStop();
+      throw error;
+    }
+  }
+
+  async restartInternal(subscriptionId, onStopped) {
+    await this.stopForRestart();
+    try {
+      onStopped?.();
+      await this.startInternal(subscriptionId);
+    } catch (error) {
+      if (this.restartTicket) await this.restoreAfterStop();
+      throw error;
+    }
+  }
+
+  async stopInternal(keepProxy = false) {
     this.scheduler.stop();
     this.speedtestPort = 0;
     this.phase = 'stopping'; this.apiAvailable = false;
@@ -535,19 +636,25 @@ export class Controller {
       } catch (error) { stopError = error; }
       finally { clearTimeout(timeout); }
     }
-    if (this.tail && !this.child) { await this.tail.close(); this.tail = null; }
-    try {
-      const result = await this.proxy.restore();
-      if (result.conflict) this.log('WARN', '系统代理已被外部修改，未覆盖当前设置。');
-    } catch (error) { stopError ??= error; }
+    if (this.tail && !this.child) {
+      try { await this.tail.close(); } catch (error) { stopError ??= error; }
+      this.tail = null;
+    }
+    if (!keepProxy) {
+      try {
+        const result = await this.restoreAfterStop();
+        if (result.conflict) this.log('WARN', '系统代理已被外部修改，未覆盖当前设置。');
+      } catch (error) { stopError ??= error; }
+    }
     this.startedAt = null;
     if (!this.child) this.runningSubscriptionId = null;
     if (!this.child) await rm(this.runtimePath, { force: true });
     if (stopError) { this.phase = 'error'; this.lastError = this.redact(stopError.message); throw stopError; }
     this.phase = 'stopped'; this.lastError = ''; this.proxyWarning = '';
-    this.log('INFO', '代理已停止，系统代理恢复操作已完成。');
+    this.log('INFO', keepProxy ? '内核重启中，暂时保留系统代理，15 秒超时保护已启动。' : '代理已停止，系统代理恢复操作已完成。');
   }
-  restart() { return this.exclusive(async () => { await this.stopInternal(); await this.startInternal(); }); }
+  restart() { return this.exclusive(() => this.restartInternal()); }
+  prepareUpgrade() { return this.exclusive(() => this.stopForRestart()); }
   setProxy(enabled) {
     return this.exclusive(async () => {
       if (this.phase === 'running' && enabled) {
@@ -717,13 +824,12 @@ export class Controller {
         job.result = { id, notes: result.notes, nodeCount: result.nodeCount, restarted: false };
         if (wasRunning) {
           try {
-            await this.stopInternal();
-            await this.startInternal(id);
+            await this.restartInternal(id);
             job.result.restarted = true;
           } catch (error) {
             const detail = this.redact(error.message);
             try {
-              if (this.child) await this.stopInternal();
+              if (this.child && this.phase !== 'running') await this.stopInternal();
               this.config = originalConfig; this.preferences.selection = previousSelection;
               await this.subscriptions.revert(id, previous, result.revision);
               await this.startInternal(id);
@@ -780,9 +886,7 @@ export class Controller {
         this.switchView = await this.state();
         await writeJson(this.switchJournal, { oldId, targetId: id });
         this.switchOperation.stage = 'stopping';
-        await this.stopInternal();
-        this.switchOperation.stage = 'starting';
-        await this.startInternal(id);
+        await this.restartInternal(id, () => { this.switchOperation.stage = 'starting'; });
         const selected = await this.clash(`/proxies/${encodeURIComponent(this.config.metadata.selector)}`);
         const desired = this.preferences.selection;
         if (desired && selected.now !== desired) throw new Error('目标订阅节点未能读回确认。');
@@ -864,8 +968,7 @@ export class Controller {
         await this.policyStore.save(normalized, availableIds);
         this.policy = normalized;
         if (wasRunning) {
-          await this.stopInternal();
-          await this.startInternal(this.store.data.selectedSubscriptionId);
+          await this.restartInternal(this.store.data.selectedSubscriptionId);
         } else {
           this.config = candidate;
           this.preferences.selection = this.effectiveSelection(this.store.data.selectedSubscriptionId, this.config);
@@ -883,7 +986,7 @@ export class Controller {
         if (previousPolicy) await this.policyStore.save(previousPolicy, availableIds).catch(() => {});
         if (wasRunning) {
           try {
-            if (this.child) await this.stopInternal();
+            if (this.child && this.phase !== 'running') await this.stopInternal();
             await this.startInternal(this.store.data.selectedSubscriptionId);
             this.lastError = '';
           } catch (recovery) {
@@ -921,8 +1024,7 @@ export class Controller {
         await this.policyStore.save(normalized, availableIds);
         this.policy = normalized;
         if (wasRunning) {
-          await this.stopInternal();
-          await this.startInternal(this.store.data.selectedSubscriptionId);
+          await this.restartInternal(this.store.data.selectedSubscriptionId);
         } else {
           this.config = candidate;
           this.measurements.clear();
@@ -936,7 +1038,7 @@ export class Controller {
         this.resolvedGroups = previousResolved;
         if (previousPolicy) await this.policyStore.save(previousPolicy, availableIds).catch(() => {});
         if (wasRunning) {
-          if (this.child) await this.stopInternal().catch(() => {});
+          if (this.child && this.phase !== 'running') await this.stopInternal().catch(() => {});
           await this.startInternal(this.store.data.selectedSubscriptionId).catch(() => {});
         }
         throw error;

@@ -1,3 +1,4 @@
+import { StickyHealth, AI_URL } from './sticky.mjs';
 import { randomUUID } from 'node:crypto';
 import { ProxyAgent, request as undiciRequest } from 'undici';
 import { DEFAULT_BANDWIDTH_BYTES, DEFAULT_BANDWIDTH_URL, DEFAULT_TEST_URL } from './policy.mjs';
@@ -108,6 +109,7 @@ export class GroupScheduler {
     this.bandwidth = new Map(); // outboundTag -> { mbps, testedAt, error }
     this.bandwidthJob = { running: false, groupId: null, total: 0, done: 0, currentTag: null };
     this.switchHistory = [];
+    this.sticky = new Map();
     this.generation = 0;
     this.running = false;
   }
@@ -116,12 +118,13 @@ export class GroupScheduler {
     this.stop();
     const policy = this.hooks.getPolicy();
     if (!policy?.enabled) return;
+    this.sticky.clear();
     this.running = true;
     const gen = ++this.generation;
     const now = Date.now();
 
     for (const group of policy.groups) {
-      const intervalMs = Math.max(60_000, (group.intervalMinutes ?? 30) * 60_000);
+      const intervalMs = group.strategy === 'sticky' ? 30_000 : Math.max(60_000, (group.intervalMinutes ?? 30) * 60_000);
       const prev = this.groupStatus.get(group.id) ?? {};
       this.groupStatus.set(group.id, {
         groupId: group.id,
@@ -144,7 +147,7 @@ export class GroupScheduler {
         this.timers.set(group.id, initialTimer);
       }
 
-      if (group.bandwidthTest?.enabled && group.strategy !== 'selector') {
+      if (group.bandwidthTest?.enabled && !['selector', 'sticky'].includes(group.strategy)) {
         const bwMs = Math.max(15 * 60_000, (group.bandwidthTest.intervalMinutes ?? 120) * 60_000);
         const bwTimer = setInterval(() => {
           if (!this.running || this.generation !== gen) return;
@@ -240,6 +243,51 @@ export class GroupScheduler {
 
       const currentInfo = await this.hooks.clash(`/proxies/${encodeURIComponent(groupTag)}`).catch(() => ({}));
       const currentTag = currentInfo.now ?? null;
+
+      if (group.strategy === 'sticky') {
+        const state = this.sticky.get(groupId) ?? new StickyHealth();
+        this.sticky.set(groupId, state);
+        const active = () => this.running && this.generation === gen;
+        const current = resolved.find(m => m.outboundTag === currentTag);
+        const route = '/proxies/' + encodeURIComponent(groupTag);
+        const probe = async (member, url) => {
+          if (!active()) return null;
+          const result = await this.probeMember(member, url, 3000, gen);
+          return result.ok ? result.delay : null;
+        };
+        const switchTo = async (member, delay, reason) => {
+          if (!active()) return 'cancelled';
+          if (!current.exhausted && await probe(current, AI_URL)) return 'recovered';
+          const commit = async () => {
+            if (!active() || (await this.hooks.clash(route)).now !== currentTag) return 'cancelled';
+            if (!active()) return 'cancelled';
+            try {
+              await this.hooks.clash(route, 'PUT', { name: member.outboundTag });
+              if ((await this.hooks.clash(route)).now !== member.outboundTag) throw new Error('出口读回失败');
+              if (!await probe({ outboundTag: groupTag }, AI_URL)) {
+                await this.hooks.clash(route, 'PUT', { name: currentTag });
+                return false;
+              }
+              if (!active()) return 'cancelled';
+              await this.hooks.persistSticky?.(group, member.key);
+            } catch (error) {
+              if (active()) await this.hooks.clash(route, 'PUT', { name: currentTag });
+              throw error;
+            }
+            await this.recordSwitch(group, currentTag, member, delay, reason);
+            return true;
+          };
+          return this.hooks.exclusive ? this.hooks.exclusive(commit) : commit();
+        };
+        const result = await state.check({
+          group, members: resolved, current, region: regionOfMember, probe, active, switchTo, status,
+          speed: m => this.bandwidth.get(m.outboundTag)?.mbps,
+          warn: this.hooks.recentAiErrors?.(),
+          log: text => this.hooks.onLog?.('WARN', group.name + ' · ' + text),
+        });
+        status.lastCheckAt = Date.now();
+        return result;
+      }
 
       // Determine candidate priority (deprioritize exhausted subscriptions if configured)
       const skipExhausted = Boolean(policy.skipExhaustedSubscriptions);
@@ -404,6 +452,10 @@ export class GroupScheduler {
   async applySwitch(group, groupTag, fromTag, toMember, fromDelay, toDelay, reason, gen) {
     if (!this.running || this.generation !== gen) return;
     await this.hooks.clash(`/proxies/${encodeURIComponent(groupTag)}`, 'PUT', { name: toMember.outboundTag });
+    await this.recordSwitch(group, fromTag, toMember, toDelay, reason, fromDelay);
+  }
+
+  async recordSwitch(group, fromTag, toMember, toDelay, reason, fromDelay = null) {
     const status = this.groupStatus.get(group.id);
     if (status) status.lastSwitchAt = Date.now();
 

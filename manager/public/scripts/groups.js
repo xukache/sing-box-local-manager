@@ -7,7 +7,7 @@ window.createGroupsUI = options => {
     return node;
   };
   const icon = name => { const node = el('i'); node.dataset.icon = name; return node; };
-  const strategyLabels = { urltest: '自动优选', fallback: '故障转移', selector: '手动选择' };
+  const strategyLabels = { urltest: '自动优选', fallback: '故障转移', selector: '手动选择', sticky: '固定优先 · 智能故障转移' };
 
   let state = null;
   let offline = false;
@@ -127,7 +127,8 @@ window.createGroupsUI = options => {
 
   function updateStrategyFields() {
     const strategy = $('group-strategy').value;
-    const isManual = strategy === 'selector';
+    $('sticky-help').hidden = strategy !== 'sticky';
+    const isManual = strategy === 'selector' || strategy === 'sticky';
     $('group-probe-fields').hidden = isManual;
     $('group-bw-row').hidden = isManual;
   }
@@ -335,7 +336,9 @@ window.createGroupsUI = options => {
     picker.append(select);
 
     const meta = el('div', 'group-card-meta');
-    const scheduleText = group.strategy === 'selector'
+    const scheduleText = group.strategy === 'sticky'
+      ? (group.status?.protectedUntil > Date.now() ? '切换保护中 · 30 秒巡检' : '30 秒巡检 · 同地区优先')
+      : group.strategy === 'selector'
       ? '手动固定模式'
       : `每 ${group.intervalMinutes} 分钟巡检${group.strategy === 'urltest' ? ` · 容差 ${group.toleranceMs} ms` : ''}`;
     const lastText = checking ? '正在巡检…' : `上次：${formatTime(group.status?.lastCheckAt)}`;
@@ -391,7 +394,7 @@ window.createGroupsUI = options => {
       bwBanner.textContent = `正在执行真实下载测速（${bwJob.done}/${bwJob.total}）${bwJob.currentTag ? ` · 当前：${cleanName(bwJob.currentTag)}` : ''}`;
     }
 
-    $('custom-groups-summary').textContent = `${groups.length} 个节点组 · 已启用 ${(next.enabledSubscriptionIds ?? []).length} 个订阅 · 默认每 30 分钟巡检`;
+    $('custom-groups-summary').textContent = `${groups.length} 个节点组 · 已启用 ${(next.enabledSubscriptionIds ?? []).length} 个订阅 · 按各组策略巡检`;
     $('check-all-groups').disabled = locked || checkingAll || next.phase !== 'running';
     $('check-all-groups').classList.toggle('spinning', checkingAll);
     $('create-group').disabled = locked;

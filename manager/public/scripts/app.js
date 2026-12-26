@@ -254,7 +254,7 @@
     const defaultCustom = state.policy?.enabled ? state.customGroups?.find(group => group.isDefault) : null;
     $('current-node').textContent = state.currentNode ? nameOf(node?.rawTag ?? state.currentNode) : state.phase === 'running' ? (state.selection ? nameOf(state.selection) : '等待节点信息') : '未启动';
     $('current-region').textContent = state.currentNode ? regionOf(node?.rawTag ?? state.currentNode) : '—';
-    const strategyTag = defaultCustom ? ({ urltest: '自动优选', fallback: '故障转移', selector: '手动选择' }[defaultCustom.strategy] ?? defaultCustom.name) : (state.automaticSelected ? '自动选择' : '手动选择');
+    const strategyTag = defaultCustom ? ({ urltest: '自动优选', fallback: '故障转移', selector: '手动选择', sticky: '固定优先' }[defaultCustom.strategy] ?? defaultCustom.name) : (state.automaticSelected ? '自动选择' : '手动选择');
     $('current-node-detail').textContent = `${strategyTag}${node?.subscriptionName ? ` · ${node.subscriptionName}` : ''}${node?.delay ? ` · ${node.delay} ms` : ''}${node?.bandwidth?.mbps ? ` · ${node.bandwidth.mbps} MB/s` : ''}`;
     $('http-address').textContent = `127.0.0.1:${state.metadata.httpPort}`;
     $('socks-address').textContent = state.metadata.socksPort ? `127.0.0.1:${state.metadata.socksPort}` : '未配置';

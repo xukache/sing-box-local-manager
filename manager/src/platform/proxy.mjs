@@ -105,6 +105,12 @@ export class WindowsProxy {
     if (raw.previousExpected) record.previousExpected = parseJournalGroup(raw.previousExpected);
     return record;
   }
+  async ownsPort(port) {
+    const record = await this.readJournal();
+    if (!record || record.phase !== 'active' || record.expected.ProxyEnable.value !== 1 ||
+        record.expected.ProxyServer.value !== `http=127.0.0.1:${port};https=127.0.0.1:${port}`) return false;
+    return valuesMatch(await this.readValues(), record.expected);
+  }
   async restoreInternal() {
     const record = await this.readJournal();
     if (!record) return { restored: false, conflict: false };

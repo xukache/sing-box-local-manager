@@ -17,9 +17,9 @@ manager/
 │   ├── server.mjs            # 本地回环 HTTP 服务、CSP 与静态资源白名单
 │   ├── cli/                  # CLI 入口（launch / recover / convert-clash-import）
 │   ├── core/                 # 内核配置、进程与总控制器（config / controller / processes）
-│   ├── routing/              # 预设规则、路由策略、跨订阅合成与巡检测速调度（presets / policy / composer / scheduler）
+│   ├── routing/              # 预设规则、路由策略、跨订阅合成与巡检测速调度（presets / policy / composer / scheduler / sticky）
 │   ├── subscriptions/        # 订阅服务、存储、拉取、解析、用量与 Clash 转换清洗
-│   └── platform/             # Windows 系统适配层（proxy / startup / bypass / notifier + windows-*.ps1）
+│   └── platform/             # Windows 系统适配层（proxy / proxy-restart / startup / bypass / notifier + windows-*.ps1）
 ├── public/
 │   ├── index.html
 │   ├── styles/style.css

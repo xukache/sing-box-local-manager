@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { rootDirectory, readJson } from '../core/config.mjs';
 import { executeFile } from '../core/processes.mjs';
+import { recoverRestart, RESTART_LIMIT_MS } from '../platform/proxy-restart.mjs';
 import { WindowsProxy } from '../platform/proxy.mjs';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -34,7 +35,7 @@ async function requestGracefulExit(instance) {
   const exitResponse = await fetch(`${origin}/api/exit`, {
     method: 'POST',
     headers: { 'X-Manager-Token': match[1], 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ restart: true }),
     signal: AbortSignal.timeout(12000),
   });
   if (exitResponse.status === 409) {
@@ -45,6 +46,7 @@ async function requestGracefulExit(instance) {
     const data = await exitResponse.json().catch(() => ({}));
     throw new Error(data.error || `退出请求失败（HTTP ${exitResponse.status}）`);
   }
+  return (await exitResponse.json()).restartId;
 }
 
 async function waitForShutdown(runtime, pid, timeoutMs = 12000) {
@@ -80,17 +82,20 @@ async function stopExisting(runtime) {
   if (instance) {
     console.log(`检测到管理器正在运行（PID ${instance.pid}），正在平滑关闭…`);
     let exited = false;
+    let restartId;
     try {
-      await requestGracefulExit(instance);
+      restartId = await requestGracefulExit(instance);
       exited = await waitForShutdown(runtime, instance.pid, 12000);
     } catch (error) {
       if (error.abortRestart) throw error;
       console.warn(`平滑退出未完成（${error.message}），尝试强制清理旧进程…`);
     }
     if (!exited) {
+      if (restartId) await recoverRestart(runtime, restartId, new WindowsProxy(runtime));
       await forceStopAndRecover(runtime, instance.pid);
+      return;
     }
-    return;
+    return restartId;
   }
   const owner = await readJson(path.join(runtime, 'manager.lock'), null).catch(() => null);
   if (isAlive(owner?.pid)) {
@@ -108,10 +113,16 @@ export async function launch(options = {}) {
   const runtime = path.join(root, 'manager', 'runtime');
   await mkdir(runtime, { recursive: true });
 
-  if (restart) {
-    await stopExisting(runtime);
+  const restartId = restart ? await stopExisting(runtime) : null;
+  try {
+    return await launchInstance({ root, runtime, serverPath, options, noOpen, restartId });
+  } catch (error) {
+    if (restartId) await recoverRestart(runtime, restartId, new WindowsProxy(runtime));
+    throw error;
   }
+}
 
+async function launchInstance({ root, runtime, serverPath, options, noOpen, restartId }) {
   let instance = await findInstance(runtime);
   if (!instance) {
     const owner = await readJson(path.join(runtime, 'manager.lock'), null).catch(() => null);
@@ -119,7 +130,8 @@ export async function launch(options = {}) {
     if (!starting) {
       const log = await open(path.join(runtime, 'manager.log'), 'w');
       try {
-        const child = spawn(process.execPath, [serverPath], {
+        const args = restartId ? [serverPath, '--proxy-restart=' + restartId] : [serverPath];
+        const child = spawn(process.execPath, args, {
           cwd: root, detached: true, windowsHide: true, stdio: ['ignore', log.fd, log.fd],
           env: options.env ?? process.env,
         });
@@ -134,6 +146,20 @@ export async function launch(options = {}) {
   }
   if (!instance) throw new Error(`管理器未能启动，请查看 ${path.join(runtime, 'manager.log')}`);
   const url = `http://127.0.0.1:${instance.port}`;
+  if (restartId) {
+    // Listening on the management port alone does not mean the proxy is ready.
+    const deadline = Date.now() + RESTART_LIMIT_MS;
+    while (true) {
+      const response = await fetch(url + '/api/health', { signal: AbortSignal.timeout(2000) });
+      const health = await response.json();
+      if (health.instanceId !== instance.instanceId || health.phase === 'error') {
+        throw new Error('代理交接失败，请在管理页检查代理状态和日志。');
+      }
+      if (health.phase === 'running') break;
+      if (Date.now() >= deadline) throw new Error('等待重启后的代理就绪超时。');
+      await pause(150);
+    }
+  }
   console.log(url);
   if (!noOpen) {
     const browser = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true, stdio: 'ignore' });

@@ -3,6 +3,8 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readFile, mkdir, open, rm, stat } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { WindowsProxy } from './platform/proxy.mjs';
+import { recoverRestart } from './platform/proxy-restart.mjs';
 import { Controller } from './core/controller.mjs';
 import { rootDirectory, readJson, writeJson } from './core/config.mjs';
 
@@ -52,7 +54,7 @@ export function makeServer(controller, options = {}) {
     try {
       if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== origin)) return send(403, { error: '请求来源不允许。' });
       const url = new URL(request.url, origin);
-      if (url.pathname === '/api/health' && request.method === 'GET') return send(200, { app: 'sing-box-local-manager', instanceId });
+      if (url.pathname === '/api/health' && request.method === 'GET') return send(200, { app: 'sing-box-local-manager', instanceId, phase: controller.phase });
       if (files.has(url.pathname) && request.method === 'GET') {
         const [name, contentType] = files.get(url.pathname);
         let content = await readFile(path.join(publicDirectory, name));
@@ -118,14 +120,22 @@ export function makeServer(controller, options = {}) {
         case '/api/mode': await controller.setMode(body.mode); break;
         case '/api/select': await controller.select(body.name, body.group); break;
         case '/api/test': controller.startMeasurement(body.name); break;
-        case '/api/exit':
+        case '/api/exit': {
           if (controller.operations.some(item => item.status === 'running')) return send(409, { error: '订阅操作正在进行，请完成后退出。' });
           closing = true;
-          try { await controller.stop(); }
-          catch (error) { closing = false; throw error; }
-          finally { await controller.flushLogs(); }
-          send(200, { ok: true });
+          let restartId;
+          try {
+            if (body.restart === true && controller.prepareUpgrade) restartId = await controller.prepareUpgrade();
+            else await controller.stop();
+          } catch (error) {
+            closing = false;
+            // A refused handoff must not make the launcher kill a healthy manager.
+            if (body.restart === true && controller.phase === 'running') error.status = 409;
+            throw error;
+          } finally { await controller.flushLogs(); }
+          send(200, { ok: true, restartId });
           setTimeout(() => { server.close(); server.closeAllConnections(); }, 150).unref(); return;
+        }
         default: return send(404, { error: '接口不存在。' });
       }
       send(200, { ok: true });
@@ -162,7 +172,7 @@ export async function startManager(options = {}) {
   try {
     // Clean up any legacy locally-compiled helper/tray binaries left from older builds
     await Promise.allSettled(['win-helper.exe', 'win-helper.sha256', 'win-tray.exe', 'win-tray.sha256'].map(name => rm(path.join(runtimeDirectory, name), { force: true })));
-    controller = options.controller ?? await new Controller({ root }).init();
+    controller = options.controller ?? await new Controller({ root }).init(options.restartId);
     const { server, instanceId } = makeServer(controller);
     const firstPort = options.port ?? 18080;
     for (let port = firstPort; port < firstPort + 20; port++) {
@@ -191,13 +201,22 @@ export async function startManager(options = {}) {
     };
     process.once('SIGINT', shutdown); process.once('SIGTERM', shutdown);
     console.log(`sing-box manager: http://127.0.0.1:${port}`);
-    if (controller.preferences.autoStart) {
+    if (controller.preferences.autoStart || controller.restartTicket) {
       void controller.start().catch(error => controller.log('ERROR', `自动启动失败：${error.message}`));
     }
     return { server, controller, port };
-  } catch (error) { await lock.close(); await rm(lockPath, { force: true }); throw error; }
+  } catch (error) {
+    try {
+      if (options.restartId) await recoverRestart(runtimeDirectory, options.restartId, controller?.proxy ?? new WindowsProxy(runtimeDirectory));
+    } finally {
+      await lock.close();
+      await rm(lockPath, { force: true });
+    }
+    throw error;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  startManager().catch(error => { console.error(error.message); process.exitCode = 1; });
+  const restartId = process.argv.find(arg => arg.startsWith('--proxy-restart='))?.split('=')[1];
+  startManager({ restartId }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
