@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+<p align="center"><strong>简体中文</strong> · <a href="README_en.md">English</a></p>
+
 <p align="center">
   <strong>GitHub 自动优选，AI 固定优先。</strong><br>
   飞羽是 Windows 上的 sing-box 本地管理器，可合并订阅、按网站分流，无需管理员权限或 TUN。
