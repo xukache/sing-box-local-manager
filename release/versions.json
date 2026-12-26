@@ -1,0 +1,13 @@
+{
+  "singBox": {
+    "version": "1.14.11",
+    "windowsSha256": "8cccfc8e6c8f1fe5c52095f62140b86c0b507a94b94010db4281b7dec7c27405",
+    "sourceSha256": "1c0a5828e9727efdd22adb72240f148fde748bebdd88e8ca0811da76cf030831",
+    "cronetCommit": "ccefd17767e7b91299e0d54a6b1bb0468cf9173f",
+    "cronetLicenseSha256": "2f02b7486bcfa90d115c71a20437f3906b6fd5bef81c5dc0efd341399e89d0fd"
+  },
+  "node": {
+    "version": "24.24.0",
+    "windowsSha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+  }
+}

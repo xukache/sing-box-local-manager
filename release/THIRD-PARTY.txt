@@ -1,0 +1,25 @@
+Feiyu {{version}} for Windows x64
+Manager (MIT) https://github.com/xukache/sing-box-local-manager/tree/{{commit}}
+Feiyu is independent of the upstream projects.
+
+sing-box {{kernel}} (GPL-3.0-or-later, see the upstream naming condition)
+The unmodified sing-box.exe and libcronet.dll come from the upstream Windows amd64 archive.
+Release https://github.com/SagerNet/sing-box/releases/tag/v{{kernel}}
+Archive SHA-256 {{kernelHash}}
+License and upstream notice in licenses/sing-box-LICENSE.txt and licenses/GPL-3.0.txt
+Source archive included in sources/sing-box-{{kernel}}.zip
+Source and build scripts https://github.com/SagerNet/sing-box/tree/v{{kernel}}
+Cronet sources and build instructions https://github.com/SagerNet/cronet-go/tree/{{cronet}}
+See licenses/cronet-go-LICENSE.txt and licenses/Chromium-LICENSE.txt.
+
+Node.js {{node}} (Windows x64)
+Distribution https://nodejs.org/dist/v{{node}}/
+Source https://github.com/nodejs/node/tree/v{{node}}
+Node.js and third-party notices in runtime/LICENSE
+
+undici (MIT) and yaml (ISC)
+See manager/node_modules/undici/LICENSE and manager/node_modules/yaml/LICENSE.
+Versions and integrity hashes in manager/package-lock.json
+
+LXGW WenKai Lite font (SIL Open Font License 1.1)
+See manager/public/assets/fonts/LXGWWenKai-OFL.txt.

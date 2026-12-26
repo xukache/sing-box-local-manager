@@ -1,8 +1,8 @@
 # 飞羽 · 管理器源码 (`manager/`)
 
-推荐下载 [Windows x64 便携版](https://github.com/xukache/sing-box-local-manager/releases/latest)，完整解压后双击 `start-manager.bat`。[查看快速开始](../README.md#快速开始)
+推荐下载 [最新版 Windows x64 便携包](https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip)，完整解压后双击 `start-manager.bat`。[查看快速开始](../README.md#快速开始)
 
-Windows 本地代理管理器，基于原生 Node.js（ESM）+ 原生前端（零构建、无外部 CDN）管理 `sing-box 1.14.11`，无需管理员权限或 TUN。
+Windows 本地代理管理器，基于原生 Node.js（ESM）+ 原生前端（零构建、无外部 CDN）管理 sing-box，无需管理员权限或 TUN。使用的内核和 Node.js 版本见[版本清单](../release/versions.json)。
 
 > - 日常运维、启动/重启、系统代理恢复与排错：见根目录 [RUNBOOK.md](../RUNBOOK.md)
 > - 主题、字体与组件规范：见根目录 [DESIGN.md](../DESIGN.md)

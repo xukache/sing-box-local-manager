@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xukache/sing-box-local-manager/releases/download/v1.0.0/Feiyu-v1.0.0-windows-x64.zip"><strong>下载 Windows x64 便携版（v1.0.0）</strong></a> ·
+  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip"><strong>下载最新版 Windows x64 便携包</strong></a> ·
   <a href="https://github.com/xukache/sing-box-local-manager/releases/latest">查看最新 Release</a><br>
   <sub>内置 sing-box 和 Node.js，解压后双击 start-manager.bat 即可启动。</sub>
 </p>
@@ -35,13 +35,13 @@
 
 <a name="环境要求"></a>
 
-推荐在 **Windows 10 / 11 x64** 上使用便携版。v1.0.0 已内置 sing-box `1.14.11`、Node.js `24.24.0` 和运行依赖。默认配置只提供直连，请自备订阅链接或配置文件。
+推荐在 **Windows 10 / 11 x64** 上使用便携版。已内置 sing-box、Node.js 和运行依赖，具体版本见[最新发布说明](https://github.com/xukache/sing-box-local-manager/releases/latest)。默认配置只提供直连，请自备订阅链接或配置文件。
 
 ### 1. 下载并解压便携版
 
-下载 [**Feiyu-v1.0.0-windows-x64.zip**](https://github.com/xukache/sing-box-local-manager/releases/download/v1.0.0/Feiyu-v1.0.0-windows-x64.zip)（约 72 MiB），将整个 `Feiyu` 文件夹解压到可写目录，例如 `D:\Apps\Feiyu`。
+下载 [**Feiyu-windows-x64.zip**](https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip)，将整个 `Feiyu` 文件夹解压到可写目录，例如 `D:\Apps\Feiyu`。
 
-在 [最新 Release](https://github.com/xukache/sing-box-local-manager/releases/latest) 的 **Assets** 里，认准以 `-windows-x64.zip` 结尾的文件。`Source code` 和仓库的 `Code → Download ZIP` 只含源码，需[自行准备运行环境](#从源码运行)。
+在 GitHub 的 **Assets** 中请选择 `Feiyu-windows-x64.zip`。`Source code` 和仓库的 `Code → Download ZIP` 只含源码，需[自行准备运行环境](#从源码运行)。
 
 <a name="步骤-2双击启动管理器"></a>
 
@@ -155,7 +155,7 @@
 
 1. 在 Windows 上安装 [Node.js](https://nodejs.org/zh-cn/download) 和随附的 npm。建议使用 24.x，[当前依赖](manager/package-lock.json)要求至少 22.19.0。
 2. [下载飞羽源码 ZIP](https://github.com/xukache/sing-box-local-manager/archive/refs/heads/main.zip) 并解压，或运行 `git clone https://github.com/xukache/sing-box-local-manager.git`。
-3. 下载 [sing-box 1.14.11](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) 的 `windows-amd64` 压缩包，把 `sing-box.exe` 和 `libcronet.dll` 放到与 `start-manager.bat` 同一目录。
+3. 在 [sing-box 官方发布页](https://github.com/SagerNet/sing-box/releases) 下载与[版本清单](release/versions.json)中 `singBox.version` 对应的 `windows-amd64` 压缩包，把 `sing-box.exe` 和 `libcronet.dll` 放到与 `start-manager.bat` 同一目录。
 4. 双击 `start-manager.bat`。源码版首次启动会通过 npm 联网安装依赖。
 
 ### 运行测试
@@ -169,6 +169,10 @@ npm.cmd test
 ```
 
 测试包含真实的 sing-box 内核检查。全新克隆的仓库没有个人订阅和路由配置，会自动跳过依赖这些数据的检查。
+
+### 发布便携版
+
+维护者推送新的 `v主版本.次版本.修订号` 标签后，GitHub Actions 会打包、测试并发布正式版。上方下载链接随最新正式版自动切换。[查看试打包和发布步骤](release/README.md)
 
 [源码目录](manager/README.md) · [界面设计](DESIGN.md) · [开发约定](AGENTS.md) · [报告问题](https://github.com/xukache/sing-box-local-manager/issues)
 

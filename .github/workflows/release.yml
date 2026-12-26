@@ -1,0 +1,70 @@
+name: Windows portable release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    # GitHub applies path filters to branch pushes only. Tags always build.
+    paths: ['.github/workflows/release.yml', 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.deleted != true
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the extracted Windows x64 package
+        run: node release/build.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feiyu-windows-x64
+          path: |
+            local/release-output/Feiyu-windows-x64.zip
+            local/release-output/SHA256SUMS.txt
+            local/release-output/RELEASE.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: feiyu-stable-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feiyu-windows-x64
+      - name: Publish verified assets for the new tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s RELEASE.md
+          test -s Feiyu-windows-x64.zip
+          sha256sum --check --strict SHA256SUMS.txt
+          [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
+
+          latest=$(gh release list --limit 100 --json isLatest,tagName --jq '.[] | select(.isLatest) | .tagName')
+          if [[ -n "$latest" && "$(printf '%s\n' "$latest" "$tag" | sort -V | head -1)" == "$tag" ]]; then
+            echo "::error::Version $tag must be newer than the current release $latest."
+            exit 1
+          fi
+
+          gh release create "$tag" --verify-tag --latest \
+            --title "飞羽 $tag · Windows x64 便携版" --notes-file RELEASE.md \
+            Feiyu-windows-x64.zip SHA256SUMS.txt
