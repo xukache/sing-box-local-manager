@@ -66,10 +66,20 @@ function makeSubConfig(nodes) {
   };
 }
 
+test('a fresh manager starts without custom rules or system bypass entries', async t => {
+  const { controller } = await subscriptionHarness(t);
+  const state = await controller.state();
+  assert.equal(state.policy.enabled, false);
+  assert.deepEqual(state.policy.rules, []);
+  assert.deepEqual(state.bypassDomains, []);
+  assert.deepEqual(state.policy.enabledSubscriptionIds, ['local-original']);
+  assert.deepEqual(createDefaultPolicy().rules, []);
+});
+
 test('policy validation normalizes rules, detects nested cycles and identifies info pseudo-nodes', () => {
-  assert.equal(isInfoNode('剩余流量：149.09 GB'), true);
+  assert.equal(isInfoNode('剩余流量：42 GB'), true);
   assert.equal(isInfoNode('示例机场官网:portal.example.com'), true);
-  assert.equal(isInfoNode('中转-新加坡1|BGP'), false);
+  assert.equal(isInfoNode('新加坡 · 测试线路 R'), false);
 
   const policy = createDefaultPolicy(['sub-a', 'sub-b']);
   policy.rules = [
@@ -103,7 +113,7 @@ test('cross-subscription composer builds whitelist & blacklist configs that pass
 
   const policy = createDefaultPolicy(['sub-a', 'sub-b']);
   policy.rules = [
-    { id: 'r-direct', enabled: true, type: 'domain_suffix', value: 'zread.ai', target: 'direct', note: '直连' },
+    { id: 'r-direct', enabled: true, type: 'domain_suffix', value: 'direct.example', target: 'direct', note: '直连' },
     { id: 'r-proxy', enabled: true, type: 'domain_suffix', value: 'special.dev', target: 'ai-group', note: 'AI' },
     { id: 'r-block', enabled: true, type: 'domain', value: 'ads.example.com', target: 'reject' },
   ];
@@ -174,7 +184,7 @@ test('route match tester evaluates private IP, bypass, custom rules, presets and
   assert.equal(tgIp.action, 'proxy');
   assert.equal(tgIp.presetId, 'telegram');
   // Unmatched domestic site defaults to direct in whitelist mode
-  const cnHit = testRouteMatch('zread.ai', policy, bypass);
+  const cnHit = testRouteMatch('direct.example', policy, bypass);
   assert.equal(cnHit.action, 'direct');
   assert.equal(cnHit.source, 'fallback');
 });
@@ -290,17 +300,17 @@ test('GroupScheduler handles urltest tolerance, fallback failover, exhausted sub
 test('GroupScheduler prefers same-region nodes and only crosses regions when unreachable or > 300ms', async () => {
   assert.equal(SAME_REGION_MAX_DELAY_MS, 300);
   // Region normalization across flags, Chinese and English naming
-  assert.equal(regionOfNode('🇸🇬新加坡-01 S 1.0x'), 'SG');
-  assert.equal(regionOfNode('中转-新加坡2|BGP1'), 'SG');
-  assert.equal(regionOfNode('🇸🇬Singapore-01 Z 1.0x'), 'SG');
-  assert.equal(regionOfNode('🇬🇧英国-01 S 1.0x'), 'GB');
-  assert.equal(regionOfNode('🇬🇧U.K.-01 Z 1.0x'), 'GB');
-  assert.equal(regionOfNode('中转-英国|IEPLx4'), 'GB');
-  assert.equal(regionOfNode('🇮🇩印尼-01 T 1.0x'), 'ID');
-  assert.equal(regionOfNode('中转-印度尼西亚|IEPLx4'), 'ID');
-  assert.equal(regionOfNode('🇮🇳印度-01 S 1.0x'), 'IN');
-  assert.equal(regionOfNode('🇺🇸U.S.-01 Z 1.0x'), 'US');
-  assert.equal(regionOfNode('🇷🇺Russia-01 Z 1.0x'), 'RU');
+  assert.equal(regionOfNode('🇸🇬 新加坡 · 测试线路 A'), 'SG');
+  assert.equal(regionOfNode('新加坡 · 测试线路 B'), 'SG');
+  assert.equal(regionOfNode('🇸🇬 Singapore · Test C'), 'SG');
+  assert.equal(regionOfNode('🇬🇧 英国 · 测试线路 A'), 'GB');
+  assert.equal(regionOfNode('🇬🇧 United Kingdom · Test B'), 'GB');
+  assert.equal(regionOfNode('英国 · 测试线路 C'), 'GB');
+  assert.equal(regionOfNode('🇮🇩 印度尼西亚 · 测试线路 A'), 'ID');
+  assert.equal(regionOfNode('印度尼西亚 · 测试线路 B'), 'ID');
+  assert.equal(regionOfNode('🇮🇳 印度 · 测试线路 A'), 'IN');
+  assert.equal(regionOfNode('🇺🇸 United States · Test A'), 'US');
+  assert.equal(regionOfNode('🇷🇺 Russia · Test A'), 'RU');
   assert.equal(regionOfNode('A1'), null);
 
   const policy = createDefaultPolicy(['sub-a', 'sub-b']);
@@ -309,13 +319,13 @@ test('GroupScheduler prefers same-region nodes and only crosses regions when unr
     { id: 'sub-b', name: '备用订阅', usage: { status: 'known', exhausted: false } },
   ];
   const configs = new Map([
-    ['sub-a', makeSubConfig(['🇸🇬新加坡-01 S 1.0x', '🇯🇵日本-01 S 1.0x'])],
-    ['sub-b', makeSubConfig(['中转-新加坡2|BGP1'])],
+    ['sub-a', makeSubConfig(['🇸🇬 新加坡 · 测试线路 A', '🇯🇵 日本 · 测试线路 A'])],
+    ['sub-b', makeSubConfig(['新加坡 · 测试线路 B'])],
   ]);
   const composed = composePolicyConfig(sampleBase(), policy, subs, configs);
-  const tagSg1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇸🇬新加坡-01 S 1.0x')).outboundTag;
-  const tagSg2 = composed.pool.byKey.get(nodeKeyOf('sub-b', '中转-新加坡2|BGP1')).outboundTag;
-  const tagJp1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇯🇵日本-01 S 1.0x')).outboundTag;
+  const tagSg1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇸🇬 新加坡 · 测试线路 A')).outboundTag;
+  const tagSg2 = composed.pool.byKey.get(nodeKeyOf('sub-b', '新加坡 · 测试线路 B')).outboundTag;
+  const tagJp1 = composed.pool.byKey.get(nodeKeyOf('sub-a', '🇯🇵 日本 · 测试线路 A')).outboundTag;
 
   const groupNow = {
     select: tagSg1,

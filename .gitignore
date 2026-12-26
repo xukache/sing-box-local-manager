@@ -2,12 +2,15 @@
 *.exe
 *.dll
 cache.db
+cache.db-*
 config.json
-config.json.*.bak
+config.json.*
 
 # 真实订阅内容，含节点凭据
 *.import.yaml
+*.import.yml
 *.secret.yaml
+*.secret.yml
 
 # 本机运行状态与用户数据
 manager/runtime/
@@ -16,6 +19,10 @@ manager/backups/
 manager/browser-bypass.json
 manager/preferences.json
 manager/routing-policy.json
+# 原子写入中断后可能留下 .<pid>.<随机值>.tmp，也忽略这些文件的备份
+manager/browser-bypass.json.*
+manager/preferences.json.*
+manager/routing-policy.json.*
 node_modules/
 
 # 任务过程文件、测试生成证据与本机归档
