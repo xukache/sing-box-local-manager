@@ -1,26 +1,27 @@
 <h1 align="center">
-  <img src="docs/readme/feiyu.svg" width="100%" alt="飞羽 Feiyu · Windows 上的 sing-box 本地管理器">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/feiyu.svg#still">
+    <img src="docs/readme/feiyu.svg" width="100%" alt="飞羽 Feiyu · Windows 上的 sing-box 本地管理器">
+  </picture>
 </h1>
 
 <p align="center">
-  <strong>GitHub 自动选低延迟节点，AI 服务尽量不换出口。</strong><br>
-  飞羽是 Windows 上的 sing-box 本地管理器。在浏览器里合并订阅、按网站分流，无需管理员权限或 TUN。
+  <strong>GitHub 自动优选，AI 固定优先。</strong><br>
+  飞羽是 Windows 上的 sing-box 本地管理器，可合并订阅、按网站分流，无需管理员权限或 TUN。
 </p>
 
 <p align="center">
-  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip"><strong>下载最新版 Windows x64 便携包</strong></a> ·
-  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest">查看最新 Release</a><br>
-  <sub>内置 sing-box 和 Node.js，解压后双击 start-manager.bat 即可启动。</sub>
+  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip"><strong>下载 x64 便携版</strong></a> ·
+  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest">发布说明</a><br>
+  <sub>完整解压后双击 <code>start-manager.bat</code></sub>
 </p>
 
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
-  <a href="#分流示例">分流示例</a> ·
-  <a href="#节点策略">节点策略</a> ·
-  <a href="#界面预览">界面预览</a> ·
-  <a href="#常见问题">常见问题</a> ·
-  <a href="RUNBOOK.md">使用手册</a> ·
-  <a href="RUNBOOK.md#升级迁移与回退">升级与迁移</a>
+  <a href="#分流示例">分流</a> ·
+  <a href="#节点策略">节点</a> ·
+  <a href="RUNBOOK.md">手册</a> ·
+  <a href="RUNBOOK.md#升级迁移与回退">升级</a>
 </p>
 
 <picture>
@@ -28,7 +29,13 @@
   <img src="docs/readme/nodes-light.jpg" width="100%" alt="飞羽节点组。默认代理组在东京节点上自动优选，AI 专用组在新加坡节点上使用固定优先策略。">
 </picture>
 
-<p align="center"><sub>同一批节点，两套切换策略。截图中的订阅和测速结果均为演示数据。</sub></p>
+<p align="center"><sub>GitHub 优先选低延迟节点，AI 对话尽量保持同一出口。订阅和测速结果均为演示数据。</sub></p>
+
+<p align="center">
+  <a href="#界面预览">更多主题</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="#从源码运行">源码运行</a>
+</p>
 
 <a name="快速开始新用户-3-步上手"></a>
 
@@ -36,13 +43,13 @@
 
 <a name="环境要求"></a>
 
-推荐在 **Windows 10 / 11 x64** 上使用便携版。已内置 sing-box、Node.js 和运行依赖，具体版本见[最新发布说明](https://github.com/xukache/sing-box-local-manager/releases/latest)。默认配置只提供直连，请自备订阅链接或配置文件。
+推荐使用 **Windows 10 / 11 x64**。便携版已内置 sing-box、Node.js 和运行依赖，默认只提供直连。要使用代理，请准备自己的订阅链接或配置文件。
 
 ### 1. 下载并解压便携版
 
 下载 [**Feiyu-windows-x64.zip**](https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip)，将整个 `Feiyu` 文件夹解压到可写目录，例如 `D:\Apps\Feiyu`。
 
-在 GitHub 的 **Assets** 中请选择 `Feiyu-windows-x64.zip`。`Source code` 和仓库的 `Code → Download ZIP` 只含源码，需[自行准备运行环境](#从源码运行)。
+从[最新发布页](https://github.com/xukache/sing-box-local-manager/releases/latest)下载时，在 **Assets** 中选择同名文件。`Source code` 和仓库的 `Code → Download ZIP` 只含源码，需[自行准备运行环境](#从源码运行)。
 
 下载后可按[校验步骤](RUNBOOK.md#下载与校验)核对 SHA-256。已有旧版或正在使用源码版的用户，请先[备份并迁移配置](RUNBOOK.md#4-本地数据隐私边界与备份)，再启动新目录中的飞羽。
 
@@ -56,12 +63,14 @@
 
 ### 3. 让 GitHub 走代理
 
-1. 在 **订阅 → 导入订阅** 中粘贴 HTTP/HTTPS 链接，或选择本地 Clash YAML、sing-box JSON 文件，点击「导入」。
-2. 在 **路由** 选「仅规则走代理」。开启 GitHub 预设，出口选「默认代理」。关闭不需要的预设，点击「保存并应用」。
-3. 回到 **订阅**，打开新订阅卡片上的开关，确认显示「已加入节点池」或「节点池运行中」。如果只有「切换使用」，请先在「路由」点「保存并应用」。到「节点」页检查「默认代理」组至少有一个成员。
-4. 在 **总览** 选「规则」模式，确认「系统代理」开关已打开，点击「启动代理」。看到「代理运行中」和系统代理「已开启」后，用遵循系统代理的浏览器访问 GitHub。
+1. **导入订阅**。在「订阅 → 导入订阅」粘贴 HTTP/HTTPS 链接，或选择本地 Clash YAML、sing-box JSON 文件，点击「导入」。
+2. **设置路由**。在「路由」选择「仅规则走代理」。开启 GitHub 预设，出口选「默认代理」。关闭不需要的预设，点击「保存并应用」。
+3. **加入节点池**。回到「订阅」，打开新订阅卡片上的开关，确认显示「已加入节点池」或「节点池运行中」。在「节点」页确认「默认代理」组至少有一个成员。
+4. **启动代理**。在「总览」选「规则」模式，打开「系统代理」开关，点击「启动代理」。看到「代理运行中」和系统代理「已开启」后，用遵循系统代理的浏览器访问 GitHub。
 
-> **节点组显示 0 个成员？** 空组会回退到直连。先检查订阅开关，再点节点组的编辑按钮，调整「包含关键词」和「排除关键词」，保存后重新检查成员数。
+> **订阅卡片只有「切换使用」？** 先回到「路由」点「保存并应用」，再检查订阅开关。
+>
+> **节点组显示 0 个成员？** 空组会回退到直连。先检查订阅开关，再编辑节点组的「包含关键词」和「排除关键词」，保存后重新检查成员数。
 
 <a name="核心特性"></a>
 
