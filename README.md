@@ -36,7 +36,7 @@
 ### 1. 下载飞羽和内核
 
 1. [下载飞羽源码 ZIP](https://github.com/xukache/sing-box-local-manager/archive/refs/heads/main.zip)，解压到一个可写目录。
-2. 到 [sing-box 官方发布页](https://github.com/SagerNet/sing-box/releases) 下载 `1.14.x` 的 `windows-amd64` 压缩包。项目测试使用 `1.14.0`。
+2. 到 [sing-box 官方发布页](https://github.com/SagerNet/sing-box/releases) 下载 `1.14.x` 的 `windows-amd64` 压缩包。项目测试使用 [`1.14.11`](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11)。
 3. 把 `sing-box.exe` 放到与 `start-manager.bat` 同一目录。如果包里有 `libcronet.dll`，一并放进去。
 
 <details>
