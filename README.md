@@ -8,6 +8,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/xukache/sing-box-local-manager/releases/download/v1.0.0/Feiyu-v1.0.0-windows-x64.zip"><strong>下载 Windows x64 便携版（v1.0.0）</strong></a> ·
+  <a href="https://github.com/xukache/sing-box-local-manager/releases/latest">查看最新 Release</a><br>
+  <sub>内置 sing-box 和 Node.js，解压后双击 start-manager.bat 即可启动。</sub>
+</p>
+
+<p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
   <a href="#分流示例">分流示例</a> ·
   <a href="#节点策略">节点策略</a> ·
@@ -29,33 +35,19 @@
 
 <a name="环境要求"></a>
 
-在 **Windows 10 / 11 x64** 上安装 [Node.js](https://nodejs.org/zh-cn/download) 和随附的 npm。建议使用 24.x，[当前依赖](manager/package-lock.json)要求至少 22.19.0。请自备订阅链接或配置文件，仓库里的[示例配置](config.example.json)只提供直连。
+推荐在 **Windows 10 / 11 x64** 上使用便携版。v1.0.0 已内置 sing-box `1.14.11`、Node.js `24.24.0` 和运行依赖。默认配置只提供直连，请自备订阅链接或配置文件。
 
-<a name="步骤-1获取仓库并放入-sing-boxexe"></a>
+### 1. 下载并解压便携版
 
-### 1. 下载飞羽和内核
+下载 [**Feiyu-v1.0.0-windows-x64.zip**](https://github.com/xukache/sing-box-local-manager/releases/download/v1.0.0/Feiyu-v1.0.0-windows-x64.zip)（约 72 MiB），将整个 `Feiyu` 文件夹解压到可写目录，例如 `D:\Apps\Feiyu`。
 
-1. [下载飞羽源码 ZIP](https://github.com/xukache/sing-box-local-manager/archive/refs/heads/main.zip)，解压到一个可写目录。
-2. 到 [sing-box 官方发布页](https://github.com/SagerNet/sing-box/releases) 下载 `1.14.x` 的 `windows-amd64` 压缩包。项目测试使用 [`1.14.11`](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11)。
-3. 把 `sing-box.exe` 放到与 `start-manager.bat` 同一目录。如果包里有 `libcronet.dll`，一并放进去。
-
-<details>
-<summary>也可以用 Git 获取飞羽</summary>
-
-```powershell
-git clone https://github.com/xukache/sing-box-local-manager.git
-Set-Location sing-box-local-manager
-```
-
-克隆后仍需单独下载内核。
-
-</details>
+在 [最新 Release](https://github.com/xukache/sing-box-local-manager/releases/latest) 的 **Assets** 里，认准以 `-windows-x64.zip` 结尾的文件。`Source code` 和仓库的 `Code → Download ZIP` 只含源码，需[自行准备运行环境](#从源码运行)。
 
 <a name="步骤-2双击启动管理器"></a>
 
 ### 2. 打开管理页
 
-双击 **`start-manager.bat`**。首次启动会联网安装依赖，从示例生成本地 `config.json`，然后打开浏览器。管理页默认地址是 `http://127.0.0.1:18080`，端口被占用时会自动顺延。
+打开解压后的 `Feiyu` 文件夹，双击 **`start-manager.bat`**。首次启动会从[示例配置](config.example.json)生成本地 `config.json`，自动打开浏览器，无需联网安装依赖。管理页默认地址是 `http://127.0.0.1:18080`，端口被占用时会自动顺延。
 
 <a name="步骤-3导入订阅并启用规则路由"></a>
 
@@ -122,7 +114,9 @@ Set-Location sing-box-local-manager
 <details>
 <summary><strong>重启、升级或异常退出后，怎样恢复系统代理？</strong></summary>
 
-升级后再次双击 `start-manager.bat` 即可重启。飞羽会尝试保留自己接管的代理地址，内核重启时连接可能短暂中断。[了解重启保护](RUNBOOK.md#重启期间的系统代理保护)
+升级便携版前，先在「设置」中退出旧版并[备份个人配置](RUNBOOK.md#4-本地数据隐私边界与备份)。如果解压到新目录，请先迁移个人配置，再启动新版。避免同时运行两个实例。
+
+在同一目录再次双击 `start-manager.bat` 即可重启。飞羽会尝试保留自己接管的代理地址，内核重启时连接可能短暂中断。[了解重启保护](RUNBOOK.md#重启期间的系统代理保护)
 
 正常停止时飞羽会恢复原设置。异常退出后若浏览器无法上网，先确认管理器已退出，再双击 **`recover-proxy.bat`**。不要删除 `manager/runtime/proxy-recovery.json`。详见[故障排查](RUNBOOK.md#5-常见故障排查)。
 
@@ -153,7 +147,20 @@ Set-Location sing-box-local-manager
 
 ## 开发与测试
 
-后端使用 Node.js ESM，前端是原生 HTML、CSS 和 JavaScript，无需构建。准备好 Windows 环境和内核后，从仓库根目录运行测试。
+<a name="步骤-1获取仓库并放入-sing-boxexe"></a>
+
+### 从源码运行
+
+后端使用 Node.js ESM，前端是原生 HTML、CSS 和 JavaScript，无需构建。
+
+1. 在 Windows 上安装 [Node.js](https://nodejs.org/zh-cn/download) 和随附的 npm。建议使用 24.x，[当前依赖](manager/package-lock.json)要求至少 22.19.0。
+2. [下载飞羽源码 ZIP](https://github.com/xukache/sing-box-local-manager/archive/refs/heads/main.zip) 并解压，或运行 `git clone https://github.com/xukache/sing-box-local-manager.git`。
+3. 下载 [sing-box 1.14.11](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) 的 `windows-amd64` 压缩包，把 `sing-box.exe` 和 `libcronet.dll` 放到与 `start-manager.bat` 同一目录。
+4. 双击 `start-manager.bat`。源码版首次启动会通过 npm 联网安装依赖。
+
+### 运行测试
+
+从仓库根目录执行以下命令。
 
 ```powershell
 Set-Location manager
