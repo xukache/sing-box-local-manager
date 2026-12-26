@@ -81,12 +81,15 @@
         </div>
         <div id="preset-grid" class="preset-grid"></div>
       </section>
-      <section class="routing-section">
+      <section class="routing-section custom-rules">
         <div class="section-heading">
-          <div><h2>自定义规则</h2><p class="muted">按从上到下顺序优先匹配，优先级高于预设服务包</p></div>
+          <div>
+            <h2>自定义规则 <span class="muted" id="rules-count">0 条</span></h2>
+            <p class="muted">从上到下匹配，优先于预设服务包</p>
+          </div>
           <div class="inline-actions">
-            <span class="muted" id="rules-count">0 条</span>
             <button type="button" class="secondary-button" id="add-rule"><i data-icon="plus"></i><span>添加规则</span></button>
+            <button type="button" class="primary-button" id="save-rules" hidden>保存并应用</button>
           </div>
         </div>
         <div id="custom-rule-list" class="rule-list"></div>
@@ -146,6 +149,21 @@
 <dialog id="subscription-import" aria-labelledby="subscription-import-title"><form id="subscription-import-form" novalidate><header class="dialog-heading"><h2 id="subscription-import-title">导入订阅</h2><button class="icon-button" type="button" id="close-import" title="关闭" aria-label="关闭导入"><i data-icon="close"></i></button></header><div class="import-tabs" role="tablist" aria-label="导入方式"><button type="button" role="tab" aria-selected="true" data-import-type="link">订阅链接</button><button type="button" role="tab" aria-selected="false" data-import-type="file">本地文件</button></div><label class="dialog-field">订阅名称<input id="subscription-import-name" maxlength="100" autocomplete="off" placeholder="选填"></label><label class="dialog-field" id="import-url-field">订阅链接<input id="subscription-import-url" type="url" maxlength="8192" autocomplete="off" spellcheck="false" placeholder="https://" aria-describedby="subscription-import-error"></label><label class="dialog-field" id="import-file-field" hidden>配置文件<input id="subscription-import-file" type="file" accept=".json,.yaml,.yml" aria-describedby="subscription-import-error"></label><label class="import-activate"><input type="checkbox" id="subscription-import-activate">导入后切换使用</label><p id="subscription-import-error" class="dialog-error" role="alert" hidden></p><footer class="dialog-footer"><span id="subscription-import-progress" class="muted" role="status"></span><button class="primary-button" id="submit-subscription-import" type="submit"><i data-icon="plus"></i><span>导入</span></button></footer></form></dialog>
 <dialog id="subscription-rename" aria-labelledby="subscription-rename-title"><form id="subscription-rename-form"><header class="dialog-heading"><h2 id="subscription-rename-title">重命名订阅</h2><button class="icon-button" type="button" id="close-rename" title="关闭" aria-label="关闭重命名"><i data-icon="close"></i></button></header><label class="dialog-field">名称<input id="subscription-rename-name" maxlength="100" required></label><p id="subscription-rename-error" class="dialog-error" role="alert" hidden></p><footer class="dialog-footer"><button class="primary-button" type="submit"><i data-icon="check"></i><span>保存</span></button></footer></form></dialog>
 <dialog id="subscription-reimport" aria-labelledby="subscription-reimport-title" aria-describedby="subscription-reimport-copy"><header class="dialog-heading"><h2 id="subscription-reimport-title">重新导入订阅</h2><button class="icon-button" type="button" id="close-reimport" title="关闭" aria-label="关闭重新导入"><i data-icon="close"></i></button></header><p class="dialog-copy" id="subscription-reimport-copy">—</p><footer class="dialog-footer"><button class="secondary-button" type="button" id="cancel-reimport">取消</button><button class="primary-button" type="button" id="confirm-reimport"><i data-icon="refresh"></i><span>重新导入</span></button></footer></dialog>
+<dialog id="delete-rule-dialog" aria-labelledby="delete-rule-title" aria-describedby="delete-rule-summary delete-rule-hint">
+  <header class="dialog-heading">
+    <h2 id="delete-rule-title"><i data-icon="trash"></i>删除这条规则？</h2>
+    <button type="button" class="icon-button" id="close-delete-rule" aria-label="关闭"><i data-icon="close"></i></button>
+  </header>
+  <div id="delete-rule-summary">
+    <code id="delete-rule-value"></code>
+    <span class="muted" id="delete-rule-meta"></span>
+  </div>
+  <p class="dialog-copy" id="delete-rule-hint"></p>
+  <footer class="dialog-footer">
+    <button type="button" class="secondary-button" id="cancel-delete-rule" autofocus>取消</button>
+    <button type="button" class="danger-button" id="confirm-delete-rule">确认删除</button>
+  </footer>
+</dialog>
 <dialog id="rule-dialog" aria-labelledby="rule-dialog-title">
   <form id="rule-form" novalidate>
     <header class="dialog-heading"><h2 id="rule-dialog-title">添加规则</h2><button class="icon-button" type="button" id="close-rule-dialog" title="关闭" aria-label="关闭"><i data-icon="close"></i></button></header>

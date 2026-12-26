@@ -29,9 +29,12 @@ window.createRoutingUI = options => {
   let editingRuleId = null;
   let dialogOpener = null;
   let signature = '';
+  const deleteDialog = $('delete-rule-dialog');
+  let pendingDelete = null;
+  let testRequest = 0;
 
   function basePolicy(nextState) {
-    if (nextState?.policy) return structuredClone(nextState.policy);
+    if (nextState?.policy) return nextState.policy;
     return {
       schemaVersion: 1,
       enabled: true,
@@ -68,11 +71,18 @@ window.createRoutingUI = options => {
     select.value = opts.some(item => item.value === currentValue) ? currentValue : (opts[0]?.value ?? 'direct');
   }
 
-  function markDirty() {
-    if (!draft || !state?.policy) { dirty = true; render(state); return; }
+  function invalidateTest() {
+    testRequest++;
+    $('route-test-result').hidden = true;
+  }
+
+  function markDirty(ruleIndex = -1) {
+    invalidateTest();
+    draft.enabled = true;
     dirty = JSON.stringify(draft) !== JSON.stringify(state.policy);
-    signature = '';
     render(state);
+    const changed = $('custom-rule-list').children[ruleIndex];
+    if (changed) changed.classList.add('rule-changed');
   }
 
   function renderPresets(policy, locked) {
@@ -80,7 +90,7 @@ window.createRoutingUI = options => {
     const presets = policy.presets ?? [];
     const enabledCount = presets.filter(item => item.enabled).length;
     $('presets-count').textContent = `已启用 ${enabledCount} / ${presets.length}`;
-    $('preset-grid').replaceChildren(...presets.map(entry => {
+    $('preset-grid').replaceChildren(...presets.map((entry, index) => {
       const meta = catalogById.get(entry.id) ?? { id: entry.id, name: entry.id, description: '', domainCount: 0, ipCount: 0 };
       const card = el('article', `preset-card${entry.enabled ? ' enabled' : ''}`);
       const head = el('div', 'preset-card-head');
@@ -95,8 +105,8 @@ window.createRoutingUI = options => {
       input.disabled = locked;
       input.addEventListener('change', () => {
         entry.enabled = input.checked;
-        draft.enabled = true;
         markDirty();
+        $('preset-grid').children[index].querySelector('input').focus({ preventScroll: true });
       });
       sw.append(input, el('span'));
       head.append(title, sw);
@@ -109,8 +119,8 @@ window.createRoutingUI = options => {
       select.disabled = locked || !entry.enabled;
       select.addEventListener('change', () => {
         entry.target = select.value;
-        draft.enabled = true;
         markDirty();
+        $('preset-grid').children[index].querySelector('select').focus({ preventScroll: true });
       });
       foot.append(select);
       card.append(head, desc, foot);
@@ -133,8 +143,8 @@ window.createRoutingUI = options => {
       toggle.disabled = locked;
       toggle.addEventListener('change', () => {
         rule.enabled = toggle.checked;
-        draft.enabled = true;
-        markDirty();
+        markDirty(index);
+        $('custom-rule-list').children[index].querySelector('input').focus({ preventScroll: true });
       });
       sw.append(toggle, el('span'));
 
@@ -149,8 +159,8 @@ window.createRoutingUI = options => {
       select.disabled = locked;
       select.addEventListener('change', () => {
         rule.target = select.value;
-        draft.enabled = true;
-        markDirty();
+        markDirty(index);
+        $('custom-rule-list').children[index].querySelector('select').focus({ preventScroll: true });
       });
 
       const actions = el('div', 'rule-row-actions');
@@ -164,26 +174,26 @@ window.createRoutingUI = options => {
         btn.addEventListener('click', fn);
         return btn;
       };
+      const move = offset => {
+        rules.splice(index, 1);
+        rules.splice(index + offset, 0, rule);
+        markDirty(index + offset);
+        const buttons = $('custom-rule-list').children[index + offset].querySelectorAll('button');
+        const next = buttons[offset < 0 ? 0 : 1];
+        (next.disabled ? buttons[offset < 0 ? 1 : 0] : next).focus();
+      };
       actions.append(
-        mkBtn('arrowUp', '上移优先级', () => {
-          if (index <= 0) return;
-          const [moved] = rules.splice(index, 1);
-          rules.splice(index - 1, 0, moved);
-          draft.enabled = true;
-          markDirty();
-        }, index === 0),
-        mkBtn('arrowDown', '下移优先级', () => {
-          if (index >= rules.length - 1) return;
-          const [moved] = rules.splice(index, 1);
-          rules.splice(index + 1, 0, moved);
-          draft.enabled = true;
-          markDirty();
-        }, index === rules.length - 1),
+        mkBtn('arrowUp', '上移优先级', () => move(-1), index === 0),
+        mkBtn('arrowDown', '下移优先级', () => move(1), index === rules.length - 1),
         mkBtn('edit', '编辑规则', event => openRuleDialog(rule, event.currentTarget)),
-        mkBtn('trash', '删除规则', () => {
-          rules.splice(index, 1);
-          draft.enabled = true;
-          markDirty();
+        mkBtn('trash', '删除规则', event => {
+          pendingDelete = { rule, trigger: event.currentTarget, changed: false };
+          const target = policy.groups.find(group => group.id === rule.target)?.name ?? select.selectedOptions[0].textContent;
+          $('delete-rule-value').textContent = rule.value;
+          $('delete-rule-meta').textContent = `${ruleTypeLabels[rule.type]} → ${target}`;
+          $('delete-rule-hint').textContent = '确认后从列表移除，点击「保存并应用」后生效。';
+          $('confirm-delete-rule').disabled = false;
+          deleteDialog.showModal();
         }, false, 'danger'),
       );
 
@@ -191,6 +201,38 @@ window.createRoutingUI = options => {
       return row;
     }));
   }
+
+  for (const id of ['cancel-delete-rule', 'close-delete-rule']) {
+    $(id).addEventListener('click', () => deleteDialog.close());
+  }
+  deleteDialog.addEventListener('close', () => {
+    if (deleteDialog.open || !pendingDelete) return;
+    const { rule, trigger } = pendingDelete;
+    pendingDelete = null;
+    const index = draft.rules.findIndex(item => item.id === rule.id);
+    const row = $('custom-rule-list').children[index];
+    const button = trigger.isConnected ? trigger : row?.querySelector('.danger');
+    (button ?? $('add-rule')).focus({ preventScroll: true });
+  });
+  $('confirm-delete-rule').addEventListener('click', () => {
+    if (!pendingDelete || !deleteDialog.open || offline || blocked || saving) return;
+    // A poll can replace or reorder the saved rules while the dialog is open.
+    const { rule } = pendingDelete;
+    const index = draft.rules.findIndex(item => item.id === rule.id);
+    if (index < 0 || JSON.stringify(draft.rules[index]) !== JSON.stringify(rule)) {
+      pendingDelete.changed = true;
+      $('delete-rule-hint').textContent = '这条规则已发生变化，请关闭窗口后重新核对。';
+      $('confirm-delete-rule').disabled = true;
+      return;
+    }
+    pendingDelete = null;
+    deleteDialog.close();
+    draft.rules.splice(index, 1);
+    markDirty();
+    const rows = $('custom-rule-list').children;
+    const next = rows[index] ?? rows[index - 1];
+    (next?.querySelector('input') ?? $('add-rule')).focus({ preventScroll: true });
+  });
 
   function openRuleDialog(existing, trigger) {
     if (!draft) return;
@@ -210,12 +252,10 @@ window.createRoutingUI = options => {
     if (!next) return;
     state = next;
     offline = Boolean(flags.offline ?? offline);
-    blocked = Boolean(flags.busy ?? blocked) || saving;
-    if (!dirty || !draft) {
-      draft = basePolicy(next);
-    }
-    const locked = offline || blocked;
-    const mode = draft.defaultPolicy === 'proxy' ? 'proxy' : 'direct';
+    blocked = Boolean(flags.busy ?? blocked);
+    const policy = dirty ? draft : basePolicy(next);
+    const locked = offline || blocked || saving;
+    const mode = policy.defaultPolicy === 'proxy' ? 'proxy' : 'direct';
     $('routing-default-mode').dataset.policy = mode;
     for (const btn of document.querySelectorAll('[data-default-policy]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.defaultPolicy === mode));
@@ -224,20 +264,29 @@ window.createRoutingUI = options => {
     $('routing-policy-hint').textContent = mode === 'direct'
       ? '白名单走代理：未命中下方规则的流量全部直连国内网络，仅需 VPN 的特殊站点走代理。'
       : '黑名单直连：命中下方规则优先执行，国内库（geosite-cn / geoip-cn）直连，其余走默认代理组。';
-    $('routing-dirty-status').textContent = saving
+    const saveStatus = saving
       ? '正在校验并应用…'
       : dirty
-        ? '有未保存修改'
+        ? (state.phase === 'running' ? '未保存 · 应用时会重启内核' : '有未保存修改')
         : state.policy?.enabled
           ? (state.phase === 'running' ? '已应用生效' : '已保存 · 启动后生效')
           : '未启用自定义路由（保存后启用）';
+    if ($('routing-dirty-status').textContent !== saveStatus) $('routing-dirty-status').textContent = saveStatus;
     $('save-routing').disabled = locked || (!dirty && Boolean(state.policy?.enabled));
+    $('save-routing').querySelector('span').textContent = saving ? '正在应用…' : '保存并应用';
     $('discard-routing').disabled = locked || !dirty;
     $('add-rule').disabled = locked;
     $('route-test-submit').disabled = offline;
+    if (pendingDelete) $('confirm-delete-rule').disabled = locked || pendingDelete.changed;
+    $('save-rules').hidden = !dirty;
+    $('save-rules').disabled = locked;
+    $('save-rules').textContent = saving ? '正在应用…' : '保存并应用';
+    $('save-rules').title = state.phase === 'running' ? '保存并重启内核，连接可能短暂中断' : '保存后将在启动时生效';
 
-    const nextSig = JSON.stringify([draft, state.presets, locked, state.phase, dirty]);
+    const nextSig = JSON.stringify([policy, state.presets, locked, dirty]);
     if (nextSig !== signature) {
+      // The row handlers reference this exact draft. Keep both until a render replaces them.
+      if (!dirty) draft = structuredClone(policy);
       signature = nextSig;
       renderPresets(draft, locked);
       renderRules(draft, locked);
@@ -249,32 +298,40 @@ window.createRoutingUI = options => {
     btn.addEventListener('click', () => {
       if (!draft) return;
       draft.defaultPolicy = btn.dataset.defaultPolicy;
-      draft.enabled = true;
       markDirty();
     });
   }
 
   $('discard-routing').addEventListener('click', () => {
+    invalidateTest();
     dirty = false;
-    draft = basePolicy(state);
     signature = '';
     render(state);
+    options.notice('已放弃未保存的路由修改');
   });
 
-  $('save-routing').addEventListener('click', async () => {
-    if (!draft || saving || offline) return;
+  async function saveRouting() {
+    if (!draft || saving || offline || blocked) return;
     saving = true;
-    signature = '';
     render(state);
+    options.error('');
     try {
-      const payload = structuredClone(draft);
-      payload.enabled = true;
+      // Group selections and subscriptions can change while these rules are being edited.
+      const { defaultPolicy, presets, rules } = draft;
+      const payload = { ...basePolicy(state), enabled: true, defaultPolicy, presets, rules };
       await options.api('/api/policy', { policy: payload });
-      const next = await options.api('/api/state');
       dirty = false;
-      draft = null;
+      let next;
+      try {
+        next = await options.api('/api/state');
+      } catch {
+        // The write already succeeded. The next poll will refresh normalized fields.
+        options.update({ ...state, policy: payload });
+        options.notice('路由已保存，正在重新获取状态');
+        return;
+      }
       options.update(next);
-      options.notice(next.phase === 'running' ? '路由规则已保存并应用生效' : '路由规则已保存');
+      options.notice(next.phase === 'running' ? '路由已保存并生效' : '路由已保存，启动后生效');
     } catch (error) {
       options.error(error.message);
     } finally {
@@ -282,14 +339,19 @@ window.createRoutingUI = options => {
       signature = '';
       if (state) render(state);
     }
-  });
+  }
+  $('save-routing').addEventListener('click', saveRouting);
+  $('save-rules').addEventListener('click', saveRouting);
 
+  $('route-test-input').addEventListener('input', invalidateTest);
   $('route-test-form').addEventListener('submit', async event => {
     event.preventDefault();
     const input = $('route-test-input').value.trim();
     if (!input || offline) return;
+    const request = ++testRequest;
     try {
       const result = await options.api('/api/policy/test', { input, policy: draft });
+      if (request !== testRequest) return;
       const panel = $('route-test-result');
       panel.hidden = false;
       panel.className = `route-test-result ${result.action}`;
@@ -298,7 +360,7 @@ window.createRoutingUI = options => {
       const matched = el('code', '', `${result.input}${result.matched && result.matched !== result.input && result.matched !== 'final' ? ` ⇐ ${result.matched}` : ''}`);
       panel.replaceChildren(badge, matched, detail);
     } catch (error) {
-      options.error(error.message);
+      if (request === testRequest) options.error(error.message);
     }
   });
 
@@ -341,10 +403,11 @@ window.createRoutingUI = options => {
         note,
       });
     }
-    draft.enabled = true;
     errEl.hidden = true;
     $('rule-dialog').close();
-    markDirty();
+    const index = editingRuleId ? draft.rules.findIndex(item => item.id === editingRuleId) : draft.rules.length - 1;
+    markDirty(index);
+    if (editingRuleId) dialogOpener = $('custom-rule-list').children[index]?.querySelector('[aria-label="编辑规则"]');
   });
 
   return {

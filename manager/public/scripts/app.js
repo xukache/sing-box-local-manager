@@ -4,7 +4,7 @@
   const labels = { overview: '总览', routing: '路由', nodes: '节点', subscriptions: '订阅', logs: '日志', settings: '设置' };
   const protocols = { trojan: 'Trojan', shadowsocks: 'Shadowsocks', vless: 'VLESS', hysteria2: 'Hysteria2', anytls: 'AnyTLS', vmess: 'VMess' };
   let state = null;
-  let busy = false;
+  let pendingAction = '';
   let disconnected = false;
   let exited = false;
   let view = 'overview';
@@ -46,6 +46,21 @@
     return result;
   }
   function icon(name) { const result = element('i'); result.dataset.icon = name; return result; }
+
+  // On touch screens :active may arrive only after the finger lifts.
+  let pressedButton;
+  function releaseButton() {
+    pressedButton?.classList.remove('is-pressed');
+    pressedButton = null;
+  }
+  document.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.pointerType === 'mouse') return;
+    releaseButton();
+    pressedButton = event.target.closest('button:enabled');
+    pressedButton?.classList.add('is-pressed');
+  });
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, releaseButton);
+
   function nameOf(name) { return String(name ?? '').replace(/^[\p{Regional_Indicator}\s]+/u, '').trim(); }
   function regionOf(name) {
     const match = String(name ?? '').match(/[\p{Regional_Indicator}]{2}/u);
@@ -60,7 +75,8 @@
   function notice(message, undo) {
     $('notice').replaceChildren(document.createTextNode(message)); $('notice').hidden = false;
     if (undo) { const button = element('button', 'notice-undo', '撤销'); button.type = 'button'; button.addEventListener('click', undo, { once: true }); $('notice').append(button); }
-    clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $('notice').hidden = true; }, undo ? 9000 : 4500);
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, undo ? 9000 : message.length > 24 ? 4500 : 2400);
   }
   async function api(route, body) {
     const response = await fetch(route, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Manager-Token': token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -81,8 +97,8 @@
     if (next === 'logs') renderLogs(true);
   }
   async function action(route, body = {}, message) {
-    if (busy || exited || operationBusy()) return;
-    busy = true; actionError = ''; dismissedError = ''; render();
+    if (pendingAction || exited || operationBusy()) return;
+    pendingAction = route; actionError = ''; dismissedError = ''; render();
     try {
       await api(route, body);
       if (route === '/api/exit') {
@@ -96,7 +112,7 @@
       if (message) notice(message);
       return true;
     } catch (error) { actionError = error.message; return false; }
-    finally { busy = false; render(); }
+    finally { pendingAction = ''; render(); }
   }
   function errorMessage() {
     if (disconnected) return exited ? '' : '管理服务连接中断。';
@@ -111,7 +127,7 @@
       ? inspected.nodes.map(node => ({ ...node, rawTag: node.name, selectable: false, tested: false, delay: null, bandwidth: null, selected: node.name === inspected.selection, current: false }))
       : state.nodes.filter(node => !(policyEnabled && state.policy.excludeInfoNodes && node.isInfo));
     const sourceNodes = rawNodes;
-    const locked = busy || operationBusy();
+    const locked = Boolean(pendingAction) || operationBusy();
     if (policyEnabled) {
       const count = (state.enabledSubscriptionIds ?? []).length;
       $('nodes-subscription-name').textContent = `跨订阅节点池（已启用 ${count} 个订阅）`;
@@ -203,6 +219,7 @@
     window.renderIcons();
   }
   function render() {
+    const busy = Boolean(pendingAction);
     const locked = busy || operationBusy();
     const error = errorMessage();
     $('error-text').textContent = error;
@@ -222,7 +239,9 @@
     }
     const ownedProcess = Boolean(state?.pid);
     $('power-button').classList.toggle('stop', ownedProcess);
-    $('power-button').querySelector('span').textContent = state?.phase === 'starting' ? '启动中…' : state?.phase === 'stopping' ? '停止中…' : ownedProcess ? '停止代理' : '启动代理';
+    const pendingLabel = { '/api/start': '启动中…', '/api/stop': '停止中…', '/api/restart': '重启中…' }[pendingAction];
+    $('power-button').querySelector('span').textContent = pendingLabel || (state?.phase === 'starting' ? '启动中…' : state?.phase === 'stopping' ? '停止中…' : ownedProcess ? '停止代理' : '启动代理');
+    $('restart-button').classList.toggle('spinning', pendingAction === '/api/restart');
     $('power-button').disabled = !connected || locked || ['starting','stopping'].includes(state?.phase);
     $('restart-button').disabled = !connected || locked || !ownedProcess || ['starting','stopping'].includes(state?.phase);
     $('proxy-toggle').disabled = !connected || locked || ['starting','stopping'].includes(state?.phase);
@@ -249,7 +268,7 @@
     if (!bypassDirty) $('bypass-domains').value = (state.bypassDomains ?? []).join('\n');
     $('bypass-status').textContent = bypassDirty ? '未保存' : state.proxyWarning && state.desiredProxy ? '已保存 · 系统代理未生效' : state.proxy.owned ? `已应用 · ${state.bypassDomains?.length ?? 0} 项` : `已保存 · ${state.bypassDomains?.length ?? 0} 项`;
     if (!busy) $('proxy-toggle').checked = Boolean(state.desiredProxy || state.proxy.owned);
-    $('proxy-status').textContent = state.proxy.available === false ? '状态不可读' : state.proxy.owned ? '已开启' : state.proxyWarning ? '未生效' : state.proxy.enabled ? '外部代理' : state.phase !== 'running' && state.desiredProxy ? '待开启' : '已关闭';
+    $('proxy-status').textContent = pendingAction === '/api/proxy' ? '设置中…' : state.proxy.available === false ? '状态不可读' : state.proxy.owned ? '已开启' : state.proxyWarning ? '未生效' : state.proxy.enabled ? '外部代理' : state.phase !== 'running' && state.desiredProxy ? '待开启' : '已关闭';
     const node = state.nodes.find(entry => entry.name === state.currentNode);
     const defaultCustom = state.policy?.enabled ? state.customGroups?.find(group => group.isDefault) : null;
     $('current-node').textContent = state.currentNode ? nameOf(node?.rawTag ?? state.currentNode) : state.phase === 'running' ? (state.selection ? nameOf(state.selection) : '等待节点信息') : '未启动';
@@ -318,7 +337,7 @@
   document.querySelectorAll('button[data-mode]').forEach(button => button.addEventListener('click', () => action('/api/mode', { mode: button.dataset.mode }, '代理模式已更新')));
   document.querySelectorAll('.test-all').forEach(button => button.addEventListener('click', () => action('/api/test')));
   $('power-button').addEventListener('click', () => action(state?.pid ? '/api/stop' : '/api/start'));
-  $('restart-button').addEventListener('click', () => action('/api/restart'));
+  $('restart-button').addEventListener('click', () => action('/api/restart', {}, '代理已重启'));
   $('proxy-toggle').addEventListener('change', event => action('/api/proxy', { enabled: event.target.checked }));
   $('restore-proxy').addEventListener('click', () => action('/api/restore-proxy', {}, '系统代理恢复操作已完成'));
   async function updatePolicySetting(mutator, message) {
@@ -334,10 +353,10 @@
   $('skip-exhausted-toggle').addEventListener('change', event => updatePolicySetting(p => { p.skipExhaustedSubscriptions = event.target.checked; }, '已更新耗尽订阅避让设置'));
   $('exclude-info-toggle').addEventListener('change', event => updatePolicySetting(p => { p.excludeInfoNodes = event.target.checked; }, '已更新伪节点过滤设置'));
   $('bypass-domains').addEventListener('input', () => { bypassDirty = $('bypass-domains').value !== (state?.bypassDomains ?? []).join('\n'); render(); });
-  $('discard-bypass').addEventListener('click', () => { bypassDirty = false; render(); });
+  $('discard-bypass').addEventListener('click', () => { bypassDirty = false; render(); notice('已放弃直连域名修改'); });
   $('bypass-form').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!bypassDirty || busy || disconnected || exited) return;
+    if (!bypassDirty || pendingAction || disconnected || exited) return;
     const domains = $('bypass-domains').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (await action('/api/bypass', { domains }, '直连域名已保存')) { bypassDirty = false; render(); }
   });
@@ -352,7 +371,7 @@
   $('node-sort').addEventListener('change', renderNodes);
   $('log-level').addEventListener('change', () => renderLogs(true));
   $('pause-logs').addEventListener('click', () => { paused = !paused; $('pause-logs').setAttribute('aria-pressed', String(paused)); $('pause-logs').title = paused ? '继续自动滚动' : '暂停自动滚动'; $('pause-logs').setAttribute('aria-label', $('pause-logs').title); if (!paused) renderLogs(true); });
-  $('clear-logs').addEventListener('click', () => { entries = []; renderLogs(true); });
+  $('clear-logs').addEventListener('click', () => { entries = []; renderLogs(true); notice('已清空当前日志视图'); });
   $('dismiss-error').addEventListener('click', () => { dismissedError = errorMessage(); render(); });
   $('copy-address').addEventListener('click', async () => {
     if (!state) return;
