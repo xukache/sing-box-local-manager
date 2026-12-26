@@ -1,9 +1,9 @@
-# sing-box 本地管理器 (`manager/`)
+# 飞羽 · 管理器源码 (`manager/`)
 
 Windows 本地代理管理器，基于原生 Node.js（ESM）+ 原生前端（零构建、无外部 CDN）管理 `sing-box 1.14.0`，无需管理员权限或 TUN。
 
 > - 日常运维、启动/重启、系统代理恢复与排错：见根目录 [RUNBOOK.md](../RUNBOOK.md)
-> - UI 视觉、8 套皮肤与组件规范：见根目录 [DESIGN.md](../DESIGN.md)
+> - 主题、字体与组件规范：见根目录 [DESIGN.md](../DESIGN.md)
 > - 开发协作与工程红线：见根目录 [AGENTS.md](../AGENTS.md)
 > - Clash 兼容矩阵：见根目录 [docs/clash-compatibility-matrix.md](../docs/clash-compatibility-matrix.md)
 

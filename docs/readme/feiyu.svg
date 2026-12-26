@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="352" viewBox="0 0 1280 352" role="img" aria-labelledby="title desc">
+  <title id="title">飞羽 Feiyu · Windows 上的 sing-box 本地管理器</title>
+  <desc id="desc">一只白色雨燕沿着三条汇聚的航线，飞过青绿色的层山和初升的太阳。</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2=".45">
+      <stop stop-color="#002e2a"/>
+      <stop offset=".42" stop-color="#00513f"/>
+      <stop offset=".78" stop-color="#07815e"/>
+      <stop offset="1" stop-color="#45ae83"/>
+    </linearGradient>
+    <radialGradient id="dawn" cx=".84" cy=".81" r=".54" gradientTransform="translate(0 -.58) scale(1 1.72)">
+      <stop stop-color="#ffe9a4"/>
+      <stop offset=".36" stop-color="#b2e6a5" stop-opacity=".76"/>
+      <stop offset=".77" stop-color="#48cd91" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#3ec88b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff8da"/>
+      <stop offset="1" stop-color="#ffe8a2"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2="0" y2="1">
+      <stop stop-color="#148564"/>
+      <stop offset="1" stop-color="#73c99d"/>
+    </linearGradient>
+    <linearGradient id="valley" x2="0" y2="1">
+      <stop stop-color="#00644e"/>
+      <stop offset="1" stop-color="#109574"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#002e29"/>
+      <stop offset=".43" stop-color="#003629" stop-opacity=".88"/>
+      <stop offset=".76" stop-color="#004331" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="path">
+      <stop stop-color="#63e9a1" stop-opacity="0"/>
+      <stop offset=".6" stop-color="#8afdb4"/>
+      <stop offset="1" stop-color="#bdffd6"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1280" height="352" rx="22"/></clipPath>
+    <g id="waypoint">
+      <circle r="14" fill="#99ffc6" opacity=".14"/>
+      <circle r="8" fill="#014c3d" stroke="#9afac2" stroke-width="1.5"/>
+      <circle r="3.5" fill="#dcffe5"/>
+    </g>
+    <path id="spark" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9Z"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1280V352H0z"/>
+    <path fill="url(#dawn)" d="M0 0H1280V352H0z"/>
+    <g fill="none" stroke="#d6ffd5" opacity=".27">
+      <circle cx="1098" cy="229" r="139"/>
+      <circle cx="1098" cy="229" r="190" stroke-dasharray="2 9"/>
+      <circle cx="1098" cy="229" r="238"/>
+    </g>
+    <circle fill="url(#sun)" cx="1098" cy="229" r="93"/>
+    <path fill="#edffd4" opacity=".52" d="M1023 174l96-4 68 4zm113-23 71-5 47 3 26 3zm-237 62 61-6 35 2 77 4zm309-115 50-3 22 3z"/>
+    <path fill="#5eb890" d="M457 296L670 220 735 244 813 216 856 227 885 214 911 218 977 193 987 197 1000 194 1027 202 1098 225 1138 214 1168 219 1208 193 1220 196 1270 171 1280 172V352H457Z"/>
+    <path fill="url(#ridge)" d="M535 310L773 265 838 243 856 244 889 230 916 233 939 226 1027 266 1066 253 1104 248 1156 221 1181 213 1201 199 1214 198 1249 172 1280 163V352H535Z"/>
+    <path fill="#96d6a3" opacity=".7" d="M814 269l165-6 72 5 95 3-81 8-186 3zm225-23 60-7 64-3-47 6z"/>
+    <path fill="url(#valley)" d="M350 296Q492 234 597 258T774 275L814 269 832 261 857 263 871 258 915 272 932 272 942 277Q1021 286 1078 293L1149 263 1199 258 1260 227 1280 224V352H350Z"/>
+    <path fill="#00523f" d="M0 270Q94 239 221 294T494 307Q588 288 674 306L790 288 838 299 911 307 986 326 1109 298 1131 284 1168 279 1233 247 1280 243V352H0Z"/>
+    <path fill="#003d33" d="M0 247L64 271 102 272 160 296Q236 327 363 307T605 334L741 352H0ZM877 352Q975 337 1025 320L1064 319 1128 298 1143 298 1185 283 1212 268 1255 256 1280 245V352Z"/>
+    <path fill="url(#shade)" d="M0 0H1280V352H0z"/>
+    <g fill="#d4ffcb">
+      <use href="#spark" x="630" y="84"/>
+      <use href="#spark" transform="translate(1035 58) scale(.76)"/>
+      <use href="#spark" transform="translate(1181 92) scale(.54)"/>
+      <circle cx="517" cy="64" r="1.7"/><circle cx="544" cy="136" r="2"/>
+      <circle cx="729" cy="33" r="1.5"/><circle cx="676" cy="119" r="1.6"/>
+      <circle cx="1202" cy="44" r="2"/><circle cx="1078" cy="77" r="1.6"/>
+      <circle cx="579" cy="117" r="2.1"/><circle cx="992" cy="45" r="1.6"/>
+    </g>
+    <g fill="none" stroke="url(#path)">
+      <path d="M440 367C557 354 621 288 684 251S812 188 861 165" stroke-width="2.5"/>
+      <path d="M503 211C580 185 619 147 679 157S800 194 861 165" stroke-width="2" stroke-dasharray="7 7"/>
+      <path d="M453 281C552 312 654 314 725 277S836 198 861 165" stroke-width="1.7"/>
+    </g>
+    <use href="#waypoint" x="684" y="251"/>
+    <use href="#waypoint" x="679" y="157"/>
+    <use href="#waypoint" x="725" y="277"/>
+    <g transform="translate(725 4) scale(1.17)">
+      <path fill="#fff" d="M33 58Q108 62 168 96C196 61 202 74 226 72C205 79 199 94 194 119Q183 168 109 210Q138 182 140 168L47 213L79 181L30 203Q70 165 124 148L193 99L113 118Q89 84 33 58Z"/>
+      <path fill="#acffc5" d="M18 166L117 126L128 131L193 99L113 143L102 137Z"/>
+    </g>
+    <g fill="#f6fff7">
+      <text x="71" y="197" font-family="KaiTi, STKaiti, Kaiti SC, Noto Serif CJK SC, serif" font-size="143" font-weight="bold" letter-spacing="3">飞羽</text>
+      <text x="381" y="178" font-family="Segoe UI, Arial, sans-serif" font-size="31" font-weight="600" letter-spacing="9" fill="#acffce">FEIYU</text>
+      <text x="87" y="257" font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif" font-size="30" letter-spacing="1" fill="#deffeb">Windows 上的 sing-box 本地管理器</text>
+    </g>
+  </g>
+</svg>
