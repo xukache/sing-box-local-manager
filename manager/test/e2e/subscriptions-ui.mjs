@@ -18,7 +18,7 @@ await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = []; const checks = []; const layouts = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1365, height: 1000 } });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);
   await page.locator('[data-view="subscriptions"]').click();

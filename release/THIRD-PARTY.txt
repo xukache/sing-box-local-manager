@@ -23,3 +23,7 @@ Versions and integrity hashes in manager/package-lock.json
 
 LXGW WenKai Lite font (SIL Open Font License 1.1)
 See manager/public/assets/fonts/LXGWWenKai-OFL.txt.
+
+Inter 4.1 variable font (SIL Open Font License 1.1)
+Source https://github.com/rsms/inter/tree/v4.1
+See manager/public/assets/fonts/Inter-OFL.txt.

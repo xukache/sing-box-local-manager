@@ -13,6 +13,8 @@ const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['styles/style.css', 'text/css; charset=utf-8']],
   ['/app.js', ['scripts/app.js', 'text/javascript; charset=utf-8']],
+  ['/i18n.js', ['scripts/i18n.js', 'text/javascript; charset=utf-8']],
+  ['/errors.js', ['scripts/errors.js', 'text/javascript; charset=utf-8']],
   ['/icons.js', ['scripts/icons.js', 'text/javascript; charset=utf-8']],
   ['/subscriptions.js', ['scripts/subscriptions.js', 'text/javascript; charset=utf-8']],
   ['/theme.js', ['scripts/theme.js', 'text/javascript; charset=utf-8']],
@@ -24,6 +26,8 @@ const files = new Map([
   ['/assets/cozy-ny-light-1536.webp', ['assets/cozy-ny-light-1536.webp', 'image/webp']],
   ['/assets/cozy-ny-dark-1536.webp', ['assets/cozy-ny-dark-1536.webp', 'image/webp']],
   ['/assets/fonts/LXGWWenKaiLite-Regular.woff2', ['assets/fonts/LXGWWenKaiLite-Regular.woff2', 'font/woff2']],
+  ['/assets/fonts/InterVariable.woff2', ['assets/fonts/InterVariable.woff2', 'font/woff2']],
+  ['/assets/fonts/Inter-OFL.txt', ['assets/fonts/Inter-OFL.txt', 'text/plain; charset=utf-8']],
 ]);
 
 async function bodyOf(request, limit = 8192) {

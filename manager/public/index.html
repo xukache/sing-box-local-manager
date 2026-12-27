@@ -11,6 +11,8 @@
   <link rel="apple-touch-icon" href="/logo.png">
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/errors.js" defer></script>
   <script src="/icons.js" defer></script>
   <script src="/subscriptions.js" defer></script>
   <script src="/routing.js" defer></script>
@@ -33,7 +35,11 @@
     <div class="sidebar-tools"><button class="icon-button theme-quick" id="theme-quick" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="theme-quick-path"></path></svg></button><button class="icon-button" id="appearance-quick" type="button" title="主题与字体" aria-label="主题与字体"><i data-icon="palette"></i></button></div>
   </aside>
   <main>
-    <header class="page-heading"><h1 id="page-title">总览</h1><span class="connection-hint" id="connection-hint"><span class="dot"></span><span>正在连接管理器</span></span></header>
+    <header class="page-heading">
+      <h1 id="page-title">总览</h1>
+      <span class="connection-hint" id="connection-hint"><span class="dot"></span><span>正在连接管理器</span></span>
+      <button class="quiet-button" id="language-toggle" type="button" lang="en" title="Switch to English"><i data-icon="languages"></i><span>English</span></button>
+    </header>
     <div id="error" class="error-banner" role="alert" hidden><span id="error-text"></span><button class="icon-button" id="dismiss-error" title="收起错误" aria-label="收起错误">×</button></div>
     <section id="overview-view" class="view active" aria-label="总览">
       <div class="service-band">

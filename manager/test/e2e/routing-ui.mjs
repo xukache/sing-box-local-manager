@@ -45,7 +45,7 @@ async function checkLayout(page, skin, theme) {
 try {
   for (const [skin, theme, width] of [['classic','dark',1320], ['paper','light',390], ['newyear','dark',320]]) {
     await controller.updatePolicy(policy);
-    const page = await browser.newPage({ viewport: { width, height: 810 }, reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width, height: 810 }, reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
     page.setDefaultTimeout(6000);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

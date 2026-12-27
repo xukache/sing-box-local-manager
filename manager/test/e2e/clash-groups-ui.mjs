@@ -36,7 +36,7 @@ await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = []; const layouts = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1365, height: 1000 } });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin); await page.locator('[data-view="nodes"]').click();
   const nested = page.getByRole('combobox', { name: '代理组 nested', exact: true });
@@ -67,7 +67,11 @@ try {
   assert.equal(await nested.inputValue(), 'grpc');
   for (const viewport of [{ width: 1365, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 740 }]) {
     await page.setViewportSize(viewport);
-    await page.evaluate(async () => { await document.fonts.ready; await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const finite = document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+      await Promise.all(finite.map(animation => animation.finished.catch(() => {})));
+    });
     const layout = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, controls: [...document.querySelectorAll('#node-groups select')].map(node => { const rect = node.getBoundingClientRect(); return { left: rect.left, right: rect.right, width: rect.width }; }) }));
     assert(layout.scrollWidth <= layout.width, JSON.stringify(layout));
     assert(layout.controls.every(rect => rect.left >= 0 && rect.right <= layout.width && rect.width > 0));

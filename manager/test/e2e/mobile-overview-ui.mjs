@@ -96,7 +96,7 @@ function assertLayout(layout) {
 
 try {
   for (const viewport of viewports) for (const phase of phases) {
-    const page = await browser.newPage({ viewport }); events(page);
+    const page = await browser.newPage({ locale: 'zh-CN', viewport }); events(page);
     try {
       const state = structuredClone(savedState);
       state.phase = phase; state.pid = phase === 'stopped' ? null : savedState.pid ?? 1234;
@@ -131,7 +131,7 @@ try {
     for (const layout of layouts.filter(item => item.width < 720)) assert(layout.scrollWidth > layout.width, 'Expected original overflow was not reproduced');
   } else {
     for (const viewport of viewports) {
-      const page = await browser.newPage({ viewport }); events(page);
+      const page = await browser.newPage({ locale: 'zh-CN', viewport }); events(page);
       try {
         await guard(page); await page.goto(current.origin); await settle(page);
         for (const view of ['overview', 'subscriptions', 'nodes', 'settings']) {

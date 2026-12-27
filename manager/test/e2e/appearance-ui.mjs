@@ -22,14 +22,18 @@ const failures = [];
 const warnings = [];
 const interactions = [];
 const assets = [];
-const skins = ['paper', 'nord', 'solar', 'tokyo', 'catppuccin', 'rose', 'clay', 'classic'];
+const skins = ['paper', 'nord', 'solar', 'tokyo', 'catppuccin', 'rose', 'clay', 'classic', 'newyear'];
 const modes = ['light', 'dark'];
 const viewports = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 390, height: 844 }, { name: 'wide', width: 2000, height: 970 }];
 const screenshots = new Set(['paper-light', 'nord-dark', 'catppuccin-light', 'clay-dark']);
 
 async function settle(page) {
   await page.waitForFunction(() => window.managerTheme && document.getElementById('service-title').textContent !== '正在连接', null, { timeout: 15000 });
-  await page.evaluate(async () => { await document.fonts.ready; await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))); });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const finite = document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(finite.map(animation => animation.finished.catch(() => {})));
+  });
 }
 
 async function metrics(page) {
@@ -102,7 +106,7 @@ function verifyMetrics(result, expected) {
 async function dialogAndViews(page, viewport) {
   await page.locator('#appearance-quick').click();
   await page.locator('#appearance-dialog').waitFor({ state: 'visible' });
-  assert.equal(await page.locator('#skin-grid .skin-card').count(), 8);
+  assert.equal(await page.locator('#skin-grid .skin-card').count(), skins.length);
   const footer = await page.locator('#close-appearance-done').boundingBox();
   assert(footer && footer.y + footer.height <= viewport.height + 1, `dialog footer outside viewport: ${JSON.stringify(footer)}`);
   const font = await page.locator('#font-input').boundingBox();
@@ -123,13 +127,13 @@ async function dialogAndViews(page, viewport) {
 }
 
 try {
-  for (const asset of ['/', '/style.css', '/theme.js', '/app.js', '/icons.js', '/subscriptions.js']) {
+  for (const asset of ['/', '/style.css', '/theme.js', '/i18n.js', '/errors.js', '/app.js', '/icons.js', '/subscriptions.js']) {
     const response = await fetch(origin + asset);
     assert.equal(response.status, 200, `${asset} returned ${response.status}`);
     assets.push({ asset, status: response.status });
   }
 
-  const starter = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const starter = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } });
   await starter.goto(origin);
   await settle(starter);
   await starter.locator('#power-button').click();
@@ -140,7 +144,7 @@ try {
   for (const viewport of viewports) {
     for (const skin of skins) for (const mode of modes) {
       const key = `${skin}-${mode}-${viewport.name}`;
-      const page = await browser.newPage({ viewport });
+      const page = await browser.newPage({ locale: 'zh-CN', viewport });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -168,7 +172,7 @@ try {
     }
   }
 
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } });
   await page.goto(origin);
   await settle(page);
   await page.locator('#appearance-quick').click();
@@ -181,7 +185,7 @@ try {
   await page.reload();
   await settle(page);
   const persisted = await page.evaluate(() => ({ skin: document.documentElement.dataset.skin, mode: document.documentElement.dataset.theme, font: window.managerTheme.font, inlineFont: document.documentElement.style.getPropertyValue('--font-ui') }));
-  assert.deepEqual(persisted, { skin: 'tokyo', mode: 'dark', font: 'KaiTi', inlineFont: '"KaiTi", "Microsoft YaHei UI", sans-serif' });
+  assert.deepEqual(persisted, { skin: 'tokyo', mode: 'dark', font: 'KaiTi', inlineFont: '"KaiTi", var(--font-default)' });
   interactions.push('skin, dark mode and KaiTi survive a reload through the real appearance dialog');
 
   await page.locator('#appearance-quick').click();

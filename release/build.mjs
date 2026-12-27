@@ -89,7 +89,10 @@ function verify(zip) {
       'Personal state must never be packaged');
   }
   for (const name of ['start-manager.bat', 'recover-proxy.bat', 'libcronet.dll', 'runtime/LICENSE',
-    'manager/node_modules/undici/LICENSE', 'manager/node_modules/yaml/LICENSE', 'manager/public/index.html']) {
+    'manager/node_modules/undici/LICENSE', 'manager/node_modules/yaml/LICENSE', 'manager/public/index.html',
+    'manager/public/scripts/i18n.js', 'manager/public/scripts/errors.js',
+    'manager/public/assets/fonts/InterVariable.woff2', 'manager/public/assets/fonts/Inter-OFL.txt',
+    'manager/public/assets/fonts/LXGWWenKaiLite-Regular.woff2', 'manager/public/assets/fonts/LXGWWenKai-OFL.txt']) {
     assert(files.includes('Feiyu/' + name), `Missing ${name}`);
   }
   const extracted = path.join(work, 'clean install');

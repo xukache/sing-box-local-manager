@@ -47,6 +47,8 @@
 
 推荐使用 **Windows 10 / 11 x64**。便携版已内置 sing-box、Node.js 和运行依赖，默认只提供直连。要使用代理，请准备自己的订阅链接或配置文件。
 
+首次打开时，飞羽根据浏览器语言选择中文或英文。在页面右上角点 **English** 或 **中文** 即可切换。浏览器会记住你的选择。
+
 ### 1. 下载并解压便携版
 
 下载 [**Feiyu-windows-x64.zip**](https://github.com/xukache/sing-box-local-manager/releases/latest/download/Feiyu-windows-x64.zip)，将整个 `Feiyu` 文件夹解压到可写目录，例如 `D:\Apps\Feiyu`。
@@ -192,4 +194,4 @@ npm.cmd test
 
 ## 许可与致谢
 
-飞羽管理器采用 [MIT 许可证](LICENSE)。感谢 [sing-box](https://github.com/SagerNet/sing-box) 提供代理内核。内置的霞鹜文楷字体遵循 [SIL Open Font License 1.1](manager/public/assets/fonts/LXGWWenKai-OFL.txt)。
+飞羽管理器采用 [MIT 许可证](LICENSE)。感谢 [sing-box](https://github.com/SagerNet/sing-box) 提供代理内核。内置的[霞鹜文楷](manager/public/assets/fonts/LXGWWenKai-OFL.txt)和 [Inter](manager/public/assets/fonts/Inter-OFL.txt) 均遵循 SIL Open Font License 1.1。

@@ -273,7 +273,7 @@ async function ui() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const errors = []; const failedRequests = []; const checks = []; const layouts = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
+    const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1365, height: 1000 } });
     page.on('pageerror', error => errors.push(redact(error.message)));
     page.on('response', response => { if (response.status() >= 400) failedRequests.push({ path: new URL(response.url()).pathname, status: response.status() }); });
     await page.goto(live.origin); await page.waitForFunction(() => document.getElementById('power-button') && !document.getElementById('power-button').disabled);
@@ -302,7 +302,7 @@ async function ui() {
         }
         if (layout.scrollWidth > layout.width) {
           // Compare the unchanged static assets against the saved pre-deployment state.
-          const replay = await browser.newPage({ viewport });
+          const replay = await browser.newPage({ locale: 'zh-CN', viewport });
           try {
             await replay.route('**/api/state', route => route.fulfill({ json: baseline.state }));
             await replay.goto(live.origin);

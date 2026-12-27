@@ -43,7 +43,7 @@
 
 We recommend **Windows 10 or 11 x64**. The portable ZIP includes sing-box, Node.js, and all runtime dependencies. Traffic goes directly to its destination until you add your own proxy subscription or configuration file and enable routing.
 
-Feiyu’s interface, screenshots, and [user guide](RUNBOOK.md) are in Chinese. The steps below include the Chinese labels so you can find each control.
+Feiyu opens in English unless your browser language is Chinese. Select **English** or **中文** in the top right to switch languages. Your browser remembers your choice. The screenshots and [detailed guide](RUNBOOK.md) use Chinese labels.
 
 ### 1. Download and extract Feiyu
 
@@ -60,23 +60,23 @@ Open the extracted `Feiyu` folder and double-click **`start-manager.bat`**. On f
 ### 3. Route GitHub through a proxy
 
 1. **Import a subscription.** Open **Subscriptions → Import subscription** (订阅 → 导入订阅). Paste an HTTP or HTTPS link, or select a local Clash YAML or sing-box JSON file. Click **Import** (导入).
-2. **Set up routing.** In **Routing** (路由), select **Proxy only matching traffic** (仅规则走代理). Enable the GitHub preset and choose **Default proxy** (默认代理) as its destination. Disable any unwanted presets and click **Save and apply** (保存并应用).
-3. **Add nodes to the pool.** Return to **Subscriptions** and turn on the switch on the new subscription card. Look for **Added to pool** (已加入节点池) or **Pool running** (节点池运行中). In **Nodes** (节点), check that the default proxy group has at least one member.
-4. **Start the proxy.** In **Overview** (总览), select **Rule** mode (规则), turn on **System proxy** (系统代理), and click **Start proxy** (启动代理). Once you see **Proxy running** (代理运行中) and **Enabled** (已开启) for the system proxy, visit GitHub in a browser that uses Windows proxy settings.
+2. **Set up routing.** In **Routing** (路由), select **Direct by default** (仅规则走代理). Enable the GitHub preset and choose **Default proxy** (默认代理) as its destination. Disable any unwanted presets and click **Save & apply** (保存并应用).
+3. **Add nodes to the pool.** Return to **Subscriptions** and turn on the switch on the new subscription card. Look for **In pool** (已加入节点池) or **Pool active** (节点池运行中). In **Nodes** (节点), check that the default proxy group has at least one member.
+4. **Start the proxy.** In **Overview** (总览), select **Rule** mode (规则), turn on **System proxy** (系统代理), and click **Start proxy** (启动代理). Once you see **Proxy running** (代理运行中) and **On** (已开启) for the system proxy, visit GitHub in a browser that uses Windows proxy settings.
 
-> **Only see “Switch to this subscription” (切换使用)?** Go back to Routing, click Save and apply, then look for the switch again.
+> **Only see a button to switch subscriptions (切换使用)?** Go back to Routing, click Save & apply, then look for the switch again.
 >
 > **No members in the group?** Empty groups fall back to a direct connection. Check the subscription switch, then edit the group’s **Include** (包含关键词) and **Exclude** (排除关键词) filters. Save and check the member count again.
 
 ## Routing example
 
-In Routing, enter `github.com` and click **Test route** (测试去向). With the settings above, you should see the default proxy group (走代理 · 默认代理) and the GitHub preset (预设服务包 · GitHub). This preview includes unsaved changes. Click Save and apply, then visit GitHub in your browser to check the connection.
+In Routing, enter `github.com` and click **Test route** (测试去向). With the settings above, you should see the default proxy group (走代理 · 默认代理) and the GitHub preset (预设服务包 · GitHub). This preview includes unsaved changes. Click Save & apply, then visit GitHub in your browser to check the connection.
 
 ![Routing preview for github.com. GitHub uses the default proxy group, while AI services use a separate group.](docs/readme/routing-light.jpg)
 
-To use a separate group for AI services, open Nodes and edit the **AI** group (AI 专用). Check that it has available members, select **Sticky with failover** (固定优先 · 智能故障转移), and save. In Routing, enable the **AI services** preset (AI 服务), choose the AI group, and click Save and apply.
+To use a separate group for AI services, open Nodes and edit the **AI only** group (AI 专用). Check that it has available members, select **Sticky failover** (固定优先 · 智能故障转移), and save. In Routing, enable the **AI services** preset (AI 服务), choose the AI group, and click Save & apply.
 
-With only those two presets enabled and **Proxy only matching traffic** selected, test these three domains.
+With only those two presets enabled and **Direct by default** selected, test these three domains.
 
 | Domain | Matched preset and destination |
 | --- | --- |
@@ -85,15 +85,15 @@ With only those two presets enabled and **Proxy only matching traffic** selected
 | `example.org` | No match → Direct |
 
 - **Make an exception for one site.** Click **Add rule** (添加规则). Match an exact domain, domain suffix, keyword, or IP range and choose its destination. Feiyu evaluates custom rules from top to bottom before presets.
-- **Bypass the system proxy for an intranet.** Add internal domains under **Settings → System proxy bypass** (设置 → 系统代理直连域名).
-- **Proxy other sites outside China.** Select **Direct for China, proxy everything else** (国内直连其余代理). Feiyu may need to download a rule set the first time.
+- **Bypass the system proxy for an intranet.** Add internal domains under **Settings → System proxy exceptions** (设置 → 系统代理直连域名).
+- **Proxy other sites outside China.** Select **Proxy outside China** (国内直连其余代理). Feiyu may need to download a rule set the first time.
 
 ## Node selection
 
 Enable multiple subscriptions in Subscriptions, then create or edit groups in Nodes. Each group can filter nodes by subscription and name and use its own selection strategy.
 
-- **Automatic** (自动优选) works well for browsing. Feiyu checks latency periodically, favors nodes in the same region, and avoids switching when latency changes only slightly.
-- **Sticky** (固定优先) keeps AI chats on the current node while it works. If consecutive AI checks fail or the subscription runs out of data, Feiyu tries backups in the same region first. It stays on the new node when the old one recovers.
+- **Auto select** (自动优选) works well for browsing. Feiyu checks latency periodically, favors nodes in the same region, and avoids switching when latency changes only slightly.
+- **Sticky failover** (固定优先) keeps AI chats on the current node while it works. If consecutive AI checks fail or the subscription runs out of data, Feiyu tries backups in the same region first. It stays on the new node when the old one recovers.
 - **Failover** (故障转移) works with an ordered list of primary and backup nodes. Each check selects the first available node.
 - **Manual** (手动选择) lets you choose a node or a subgroup. Subgroups keep their own selection strategies.
 
@@ -101,7 +101,9 @@ If latency is low but downloads are slow, click the gauge next to a node to **te
 
 ## Themes
 
-The palette in the sidebar offers **nine themes** and font settings. Each theme supports light, dark, and system modes. Select either screenshot to view the **New Year** (暖窗新岁) theme at full size.
+The palette in the sidebar offers **nine themes** and font settings. Each theme supports light, dark, and system modes. English uses Inter and Chinese uses LXGW WenKai. Both are available offline. If you set a custom font, select **Use theme font** to restore automatic switching.
+
+Select either screenshot to view the **New Year** (暖窗新岁) theme at full size.
 
 <p align="center">
   <a href="docs/readme/newyear-light.jpg"><img src="docs/readme/newyear-light.jpg" width="49%" alt="Light New Year dashboard with a ginger cat on a winter windowsill, the active node, proxy status, and remaining data"></a>
@@ -113,7 +115,7 @@ The palette in the sidebar offers **nine themes** and font settings. Each theme 
 <details>
 <summary><strong>Does the proxy keep running when I close the browser?</strong></summary>
 
-Yes. To stop the proxy alone, choose **Overview → Stop proxy** (总览 → 停止代理). To shut down the background service as well, choose **Settings → Quit manager** (设置 → 退出管理器). To start automatically when you sign in to Windows, enable **Start in background at sign-in** (登录后后台启动) in Settings.
+Yes. To stop the proxy alone, choose **Overview → Stop proxy** (总览 → 停止代理). To shut down the background service as well, choose **Settings → Exit manager** (设置 → 退出管理器). To start automatically when you sign in to Windows, enable **Start in the background at sign-in** (登录后后台启动) in Settings.
 
 </details>
 
@@ -124,7 +126,7 @@ Before upgrading, turn off automatic startup and quit the old manager. Extract t
 
 To restart the manager, double-click `start-manager.bat` again in the same folder. Feiyu tries to keep the proxy address it manages. Connections may drop briefly while sing-box restarts. [Learn how restart protection works](RUNBOOK.md#重启期间的系统代理保护).
 
-If the dashboard still opens, choose **Settings → Restore original proxy** (设置 → 恢复原代理). If your browser loses internet access after a crash, make sure the manager has exited. Then double-click `recover-proxy.bat` in the **original installation folder**. Keep `manager/runtime/proxy-recovery.json` in place. See [emergency recovery](RUNBOOK.md#53-异常退出后无法上网).
+If the dashboard still opens, choose **Settings → Restore proxy** (设置 → 恢复原代理). If your browser loses internet access after a crash, make sure the manager has exited. Then double-click `recover-proxy.bat` in the **original installation folder**. Keep `manager/runtime/proxy-recovery.json` in place. See [emergency recovery](RUNBOOK.md#53-异常退出后无法上网).
 
 </details>
 
@@ -180,4 +182,4 @@ Run the [GitHub Actions workflow](https://github.com/xukache/sing-box-local-mana
 
 ## License and credits
 
-The Feiyu manager uses the [MIT License](LICENSE). Thanks to [sing-box](https://github.com/SagerNet/sing-box) for the proxy engine. The bundled LXGW WenKai font uses the [SIL Open Font License 1.1](manager/public/assets/fonts/LXGWWenKai-OFL.txt).
+The Feiyu manager uses the [MIT License](LICENSE). Thanks to [sing-box](https://github.com/SagerNet/sing-box) for the proxy engine. The bundled [LXGW WenKai](manager/public/assets/fonts/LXGWWenKai-OFL.txt) and [Inter](manager/public/assets/fonts/Inter-OFL.txt) fonts use the SIL Open Font License 1.1.

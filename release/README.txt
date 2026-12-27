@@ -4,6 +4,10 @@
 首次打开管理页无需安装环境。默认配置只提供直连，请自备订阅或配置文件。
 已安装旧版的用户，请先看下方「升级与迁移」，再启动新版。
 
+在页面右上角点 English 或 中文 即可切换语言。浏览器会记住你的选择。
+For English, select English in the top right of the dashboard.
+English guide https://github.com/xukache/sing-box-local-manager/blob/{{commit}}/README_en.md
+
 首次使用
 
 1. 将整个 Feiyu 文件夹解压到可写目录，例如 D:\Apps\Feiyu。

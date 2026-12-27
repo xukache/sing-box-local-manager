@@ -10,7 +10,7 @@ const evidence = path.join(rootDirectory, 'docs', 'evidence');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const errors = [];
 try {
-  const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1365, height: 1000 } });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);

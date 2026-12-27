@@ -2,6 +2,10 @@
 
 **在下方 Assets 下载 `Feiyu-windows-x64.zip`。** [本版使用手册](https://github.com/xukache/sing-box-local-manager/blob/{{commit}}/RUNBOOK.md)
 
+**中文 / English** · 首次打开时，飞羽根据浏览器语言选择中文或英文。点右上角的语言按钮即可切换，保留当前页面和未保存的修改。中文默认使用霞鹜文楷，英文默认使用 Inter，两款字体均可离线使用。手动选择的字体优先。
+
+**English quick start** · Download `Feiyu-windows-x64.zip` from Assets, extract the entire folder and run `start-manager.bat`. Select **English** in the top right if the dashboard opens in Chinese. Your browser remembers your choice. [Setup and upgrade guide](https://github.com/xukache/sing-box-local-manager/blob/{{commit}}/README_en.md)
+
 适用于 Windows 10 / 11 x64。内置 sing-box {{kernel}}、配套 DLL、Node.js {{node}} 和运行依赖。首次使用无需另外安装环境。默认配置只提供直连，请自备订阅或配置文件。
 
 ### 首次使用

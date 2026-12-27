@@ -1,6 +1,6 @@
 # 飞羽（sing-box 本地管理器）设计规范
 
-更新：2026-12-25
+更新：2026-12-27
 
 ## 方向
 
@@ -21,7 +21,8 @@
 - `--line`、`--line-soft`、`--line-strong`、`--control-line`：分组分隔、列表行分隔、强调边界、输入与单选边界。分隔线只承担结构，不承担状态。
 - `--green`、`--green-strong`、`--green-hover`、`--on-green`：主操作、当前项文字、主按钮悬停与按钮前景。主操作色不用于大面积装饰。
 - `--ok`、`--red`、`--orange`、`--amber`、`--amber-bg`、`--err-bg`、`--err-line`、`--err-text`：成功、错误、失败延迟、警告与对应底色。颜色必须与文字标签同时出现。
-- `--font-ui`、`--font-heading`、`--font-mono`：界面、标题、日志与数字。默认界面字体为内置开源 `LXGW WenKai`（优先匹配本机安装版，否则自动加载随仓库打包的离线 `/assets/fonts/LXGWWenKaiLite-Regular.woff2`，SIL OFL 1.1），用户自定义字体时同时覆盖界面与标题，等宽字体不动。
+- `--font-default` 随界面语言切换。中文正文默认使用霞鹜文楷，标题沿用皮肤设计。英文使用 Inter，正文 400、按钮 500、标题 600。两款字体及 SIL OFL 1.1 许可证随软件离线分发，位于 `manager/public/assets/fonts/`。（用户确认）
+- 用户手动选择字体后，`--font-ui` 和 `--font-heading` 在两种语言下都优先使用该字体。点击「跟随主题」恢复自动切换。日志、地址与延迟使用独立的 `--font-mono`，优先采用系统字体 Cascadia Mono，其次为 Consolas。
 - 形状：`--radius`、`--radius-sm`、`--radius-lg` 与控件派生值 `--control-radius`、`--control-radius-sm`；导航、按钮、分段控件不用胶囊形，`--radius-pill` 只用于开关轨道。
 - 空间：`--nav-w`、`--content-max`、`--page-pad-x`、`--page-pad-y`、`--row-min`。内容列居中并保留两侧留白，不把主区拉满。
 - 阴影：`--shadow-dialog`、`--shadow-menu`、`--shadow-toast`、`--shadow-indicator`；仅用于浮层、菜单、提示与分段滑块。

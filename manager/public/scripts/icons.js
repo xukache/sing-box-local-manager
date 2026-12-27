@@ -6,6 +6,7 @@
  * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES.
  */
 window.lucideNodes = {
+  languages: [['path',{d:'m5 8 6 6M4 14l6-6 2-4M2 5h12M7 2h1m14 20-5-10-5 10m2-4h6'}]],
   layers: [['path',{d:'m12 3 10 5-10 5L2 8l10-5Z'}],['path',{d:'m2 12 10 5 10-5M2 16l10 5 10-5'}]],
   plus: [['path',{d:'M12 5v14M5 12h14'}]],
   close: [['path',{d:'m18 6-12 12M6 6l12 12'}]],
